@@ -353,3 +353,26 @@ def test_real_l1_and_ingest_log_pass_schemas():
     edition.validate(man, "edition_manifest")
     # a city with fewer valid days than city_gate.limited.min_valid_days can never be ranked
     assert all(r["status"] == "excluded" for r in res.values() if len(r["valid_dates"]) < CFG["city_gate"]["limited"]["min_valid_days"])
+
+
+def test_daystats_run_streams_days_without_changing_results(tmp_path, monkeypatch):
+    """`run` reads one day at a time (OOM fix); the table must equal `compute` on all days at once,
+    including W3, whose reference speed pools the whole window."""
+    import ti.aggregate as aggregate
+    import ti.metrics as metrics_mod
+    l0 = _l0(n_days=5, seed=3)
+    obs = tmp_path / "obs" / "t"
+    obs.mkdir(parents=True)
+    for date, g in l0.groupby("service_date"):
+        g.to_parquet(obs / f"{date}.parquet", index=False)
+    monkeypatch.setattr(daystats, "DATA", tmp_path)
+    monkeypatch.setattr(daystats, "holidays", lambda city: frozenset())
+    monkeypatch.setattr(daystats, "school_breaks", lambda city: frozenset())
+    monkeypatch.setattr(metrics_mod, "service_offer_day", lambda *a: None)
+    daystats.run("t", "2026-09-01", "2026-09-30", "e")
+    got = pd.read_parquet(daystats.day_stats_path("t", "e"))
+    full = aggregate.apply_config_bands(l0)
+    cov = {d: daystats.band_coverage(g) for d, g in full.groupby("service_date")}
+    want = daystats.compute(full, cov)
+    assert len(want[want.kind == "w3"]) > 0
+    pd.testing.assert_frame_equal(got.reset_index(drop=True), want.reset_index(drop=True), check_exact=False, rtol=1e-9)
