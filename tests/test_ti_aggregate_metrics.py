@@ -193,3 +193,23 @@ def test_concat_categorical_keeps_categories_and_values():
     out = aggregate.concat_categorical([a, b])
     assert isinstance(out.seg_id.dtype, pd.CategoricalDtype)
     assert out.seg_id.astype(str).tolist() == ["A>B", "B>C", "C>D", "A>B"] and out.x.tolist() == [1.0, 2.0, 3.0, 4.0]
+    plain = pd.DataFrame({"seg_id": ["D>E"], "x": [5.0]})  # one day without the categorical dtype (Turin)
+    out = aggregate.concat_categorical([plain, a])
+    assert isinstance(out.seg_id.dtype, pd.CategoricalDtype) and out.seg_id.astype(str).tolist() == ["D>E", "A>B", "B>C"]
+
+
+def test_fetch_falls_back_to_monthly_release(tmp_path, monkeypatch):
+    """Lodz (and other cities later) moved to monthly releases: the daily URL 404s, the monthly one serves the file."""
+    import io
+    import urllib.error
+    from ti.paths import fx
+    urls = fx.candidate_urls("lodz", "2026-11-05", "tidy")
+    assert urls[1].endswith("/lodz-realized-2026-11/lodz_tidy_2026-11-05.csv.gz")
+
+    def fake_urlopen(url, timeout=None):
+        if url == urls[0]:
+            raise urllib.error.HTTPError(url, 404, "nf", {}, None)
+        return io.BytesIO(b"data")
+    monkeypatch.setattr(fx.urllib.request, "urlopen", fake_urlopen)
+    dest = tmp_path / "t.csv.gz"
+    assert fx.fetch(urls, dest) == "ok" and dest.read_bytes() == b"data"

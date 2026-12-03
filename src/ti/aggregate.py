@@ -70,8 +70,11 @@ def concat_categorical(frames: list[pd.DataFrame]) -> pd.DataFrame:
     """pd.concat that keeps categorical columns categorical. Each L0 day has its own categories, and a
     plain concat turns them into Python strings: several times the memory, which got Warszawa, Rome
     and Prague OOM-killed on a 65-day window (docs/progress.md)."""
-    cat_cols = [c for c in frames[0].columns if isinstance(frames[0][c].dtype, pd.CategoricalDtype)]
+    is_cat = lambda f, c: isinstance(f[c].dtype, pd.CategoricalDtype)  # noqa: E731
+    cat_cols = [c for c in frames[0].columns if any(is_cat(f, c) for f in frames)]
     for c in cat_cols:
+        # a day can carry a plain column where the others are categorical (Turin, e.g. all-null)
+        frames = [f if is_cat(f, c) else f.assign(**{c: f[c].astype("category")}) for f in frames]
         cats = frames[0][c].cat.categories
         for f in frames[1:]:
             cats = cats.union(f[c].cat.categories)
