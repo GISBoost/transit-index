@@ -260,11 +260,15 @@ def run(city: str, from_date: str, to_date: str, edition: str, valid_only: bool 
                 if len(sub):
                     sums[mode].append(w3_ref_sums(sub))
     state = {m: pd.concat(s).groupby(level=0).sum() for m, s in sums.items() if s}
-    parts = [compute(reference_rows(load_day(f)), w3_state=state) for f in files]
+    per_file = [compute(reference_rows(load_day(f)), w3_state=state) for f in files]
+    # A day's file can hold a few rows of a neighbouring service_date (trips past midnight); every
+    # per-file column is a sum, so adding rows with the same key equals grouping the pooled days.
+    days = (pd.concat(per_file, ignore_index=True).groupby(KEYS, sort=False).sum(min_count=1).reset_index()
+            if per_file else pd.DataFrame(columns=KEYS + COLS))
     inside: dict = {}
     w12 = {f.stem: r for f in files if (r := metrics_mod.service_offer_day(city, f.stem, inside)) is not None}
-    parts.append(compute(pd.DataFrame(), cov, w12))
-    table = pd.concat(parts, ignore_index=True).sort_values(KEYS, kind="stable").reset_index(drop=True)
+    table = pd.concat([days, compute(pd.DataFrame(), cov, w12)], ignore_index=True)
+    table = table[KEYS + COLS].sort_values(KEYS, kind="stable").reset_index(drop=True)
     out = day_stats_path(city, edition)
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out, index=False)

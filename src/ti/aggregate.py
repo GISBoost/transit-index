@@ -63,7 +63,20 @@ def reference_day_l0(city: str, from_date: str, to_date: str, columns: list[str]
         frames.append(d[(d.day_type == "WEEKDAY") & d.in_area & d["mode"].isin(("bus", "tram"))])
     if not frames:
         return pd.DataFrame()
-    return _tag_ok(pd.concat(frames, ignore_index=True))
+    return _tag_ok(concat_categorical(frames))
+
+
+def concat_categorical(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """pd.concat that keeps categorical columns categorical. Each L0 day has its own categories, and a
+    plain concat turns them into Python strings: several times the memory, which got Warszawa, Rome
+    and Prague OOM-killed on a 65-day window (docs/progress.md)."""
+    cat_cols = [c for c in frames[0].columns if isinstance(frames[0][c].dtype, pd.CategoricalDtype)]
+    for c in cat_cols:
+        cats = frames[0][c].cat.categories
+        for f in frames[1:]:
+            cats = cats.union(f[c].cat.categories)
+        frames = [f.assign(**{c: f[c].cat.set_categories(cats)}) for f in frames]
+    return pd.concat(frames, ignore_index=True)
 
 
 def expand_bands(l0: pd.DataFrame) -> pd.DataFrame:

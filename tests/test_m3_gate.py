@@ -363,8 +363,13 @@ def test_daystats_run_streams_days_without_changing_results(tmp_path, monkeypatc
     l0 = _l0(n_days=5, seed=3)
     obs = tmp_path / "obs" / "t"
     obs.mkdir(parents=True)
-    for date, g in l0.groupby("service_date"):
-        g.to_parquet(obs / f"{date}.parquet", index=False)
+    # the last rows of each service_date sit in the next day's file (trips past midnight, as in real L0)
+    dates = sorted(l0.service_date.unique())
+    file_of = l0.service_date.copy()
+    for d, nxt in zip(dates, dates[1:]):
+        file_of[l0.index[l0.service_date == d][-7:]] = nxt
+    for date in dates:
+        l0[file_of == date].to_parquet(obs / f"{date}.parquet", index=False)
     monkeypatch.setattr(daystats, "DATA", tmp_path)
     monkeypatch.setattr(daystats, "holidays", lambda city: frozenset())
     monkeypatch.setattr(daystats, "school_breaks", lambda city: frozenset())

@@ -103,6 +103,7 @@ jobs:
           done
       - name: Gate and edition files
         run: |
+          set -o pipefail  # without it `| tee` hid a failing gate behind a green step
           ti gate --from "${{ inputs.start }}" --to "${{ inputs.end }}" --edition "${{ inputs.edition }}" | tee gate.txt
           { echo '### Gate'; echo '```'; cat gate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

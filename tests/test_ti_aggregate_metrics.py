@@ -185,3 +185,11 @@ def test_apply_config_bands_rederives_stale_band_from_hour():
     old = pd.DataFrame({"hour": [6, 8, 9, 13, 14, 17, 18, 21, 22], "band": ["shoulder", "am_peak", "shoulder", "midday", "shoulder", "pm_peak", "shoulder", "evening", "shoulder"]})
     new = aggregate.apply_config_bands(old)
     assert new.band.astype(str).tolist() == ["shoulder", "am_peak", "midday", "midday", "pm_peak", "pm_peak", "evening", "evening", "shoulder"]
+
+
+def test_concat_categorical_keeps_categories_and_values():
+    a = pd.DataFrame({"seg_id": pd.Categorical(["A>B", "B>C"]), "x": [1.0, 2.0]})
+    b = pd.DataFrame({"seg_id": pd.Categorical(["C>D", "A>B"]), "x": [3.0, 4.0]})
+    out = aggregate.concat_categorical([a, b])
+    assert isinstance(out.seg_id.dtype, pd.CategoricalDtype)
+    assert out.seg_id.astype(str).tolist() == ["A>B", "B>C", "C>D", "A>B"] and out.x.tolist() == [1.0, 2.0, 3.0, 4.0]
