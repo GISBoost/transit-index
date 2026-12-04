@@ -21,3 +21,16 @@ basemap:                       # own basemap = per-city extracts of a Protomaps 
   lookback_days: 14            # newest daily build found by probing back from today
   max_zoom: 14                 # z15 and above overzoom; keeps the extracts small
   margin_deg: 0.02             # around the segment bounds
+
+# docs/03 §4.7 (ADR-0008): segments matched to OSM street names (`ti streets`). A segment takes the
+# name whose ways (buffered) cover the largest part of its geometry, if that part >= min_overlap_share.
+streets:
+  overpass_url: https://overpass-api.de/api/interpreter
+  highway: [motorway, trunk, primary, secondary, tertiary, unclassified, residential, living_street, service,
+            motorway_link, trunk_link, primary_link, secondary_link, tertiary_link, busway, pedestrian]
+  buffer_m: 20
+  min_overlap_share: 0.6
+  min_street_length_m: 300       # a street needs >= this length of matched q=ok segments to be listed
+  top_n: 10
+  slower_than: {walk_kmh: 5, bike_kmh: 15}   # docs/03 §4.7 "szybciej pieszo / rowerem"
+  min_segment_length_m: 300

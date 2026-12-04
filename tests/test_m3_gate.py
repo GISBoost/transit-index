@@ -273,7 +273,7 @@ def test_synthetic_edition_outputs_validate_and_rank():
     res = _synthetic_results({a: "ranked", b: "limited", c: "limited", d: "excluded"})
     rankings, dimstat = edition.build_rankings(res, "2026-pilot")
     ids = {r["id"] for r in rankings}
-    assert "street_speed" in ids and "street_frequency" not in ids and "bus_punctuality" in ids
+    assert "street_speed" in ids and "street_service" not in ids and "bus_punctuality" in ids
     sp = next(r for r in rankings if r["id"] == "street_speed")
     assert [e["city"] for e in sp["entries"]] == [c, b, a] or len(sp["entries"]) == 3  # faster city first, excluded city absent
     assert d not in [e["city"] for e in sp["entries"]]

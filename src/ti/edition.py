@@ -33,13 +33,13 @@ DAY_TYPE = "WEEKDAY"
 
 # dimension -> (metric name, unit, sort, bands, modes)
 def _dimensions() -> dict:
-    svc_band = metrics_cfg()["service"]["band"]
+    svc_band = metrics_cfg()["service_coverage"]["band"]
     return {
         "speed": ("Prędkość komunikacyjna", "km/h", "desc", BANDS, ("street", "bus", "tram")),
         "peak_penalty": ("Kara szczytu", "%", "asc", ("am_peak", "pm_peak"), ("street", "bus", "tram")),
         "punctuality": ("Punktualność (udział przyjazdów o czasie)", "%", "desc", BANDS, ("street", "bus", "tram")),
         "regularity": ("Regularność (nadmiar czasu oczekiwania, EWT)", "min", "asc", BANDS, ("street", "bus", "tram")),
-        "service": ("Oferta rozkładowa (odjazdy na godzinę, według rozkładu)", "dep/h", "desc", (svc_band,), ("bus", "tram")),
+        "service": ("Oferta (udział mieszkańców przy przystanku z częstymi odjazdami, według rozkładu)", "%", "desc", (svc_band,), ("street", "bus", "tram")),
     }
 
 
@@ -73,9 +73,10 @@ def _cell(ds: pd.DataFrame, dates: list[str], mode: str, kind: str, key: str, co
 def dimension_value(ds: pd.DataFrame, dates: list[str], city: str, dim: str, mode: str, band: str) -> dict | None:
     """{value, ci_low, ci_high, n_obs, n_days} for one city x dimension x mode x band, or None."""
     key = f"{city}|{dim}|{mode}|{band}"
-    if dim == "service":
-        sub = ds[(ds["mode"] == mode) & (ds.kind == "w12") & (ds.key == band) & ds.date.isin(dates)]
-        vals = sub.value.dropna().to_numpy(dtype=float)
+    if dim in ("service", "service_dep"):  # ADR-0008: published W12 = population share (%); old median = info
+        kind, scale = ("w12_pop", 100.0) if dim == "service" else ("w12", 1.0)
+        sub = ds[(ds["mode"] == mode) & (ds.kind == kind) & (ds.key == band) & ds.date.isin(dates)]
+        vals = sub.value.dropna().to_numpy(dtype=float) * scale
         if vals.size == 0:
             return None
         lo, hi = uncertainty.bootstrap_median(vals, key)
@@ -109,7 +110,7 @@ def build_city(city: str, edition: str, start: str, end: str, ingest: dict, m0: 
     has_area = (CONFIG / "areas" / f"{city}.geojson").exists()
     cov_all = l1["street"]["coverage"]["all_day"] if l1 else None
     status, reasons = gate.city_status(city, days, cov_all, has_area)
-    return {"city": city, "ds": ds, "days": days, "l1": l1, "coverage": cov_all, "status": status, "reasons": reasons,
+    return {"city": city, "edition": edition, "ds": ds, "days": days, "l1": l1, "coverage": cov_all, "status": status, "reasons": reasons,
             "valid_dates": [d["date"] for d in days["days"] if d["valid"]]}
 
 
@@ -125,8 +126,6 @@ def _entry_notes(cfg: dict, c: dict, dim: str, mode: str, v: dict, entry_status:
         notes.append(f"Mała próba w tym wymiarze (n < {dg['min_obs'][dim]})")
     if dim == "service":
         notes.append("Według rozkładu jazdy, nie wykonania kursów")
-        if mode == "tram":
-            notes.append("Niepewność metodyczna rankingu oferty tramwajowej (ADR-0006)")
     if dim == "peak_penalty":
         notes.append("Ranking poranny jest mniej stabilny niż popołudniowy (docs/sensitivity-report.md)")
     for d in gate.known_defects(c["city"]):
@@ -138,7 +137,7 @@ def _entry_notes(cfg: dict, c: dict, dim: str, mode: str, v: dict, entry_status:
     return notes
 
 
-ID_NAME = {"speed": "speed", "peak_penalty": "peak_penalty", "punctuality": "punctuality", "regularity": "ewt", "service": "frequency"}
+ID_NAME = {"speed": "speed", "peak_penalty": "peak_penalty", "punctuality": "punctuality", "regularity": "ewt", "service": "service"}
 
 
 def ranking_id(dim: str, mode: str, band: str) -> str:
@@ -223,13 +222,18 @@ def build_summary(c: dict, edition: str, method_version: str) -> dict:
             for band, key in (("am_peak", "peak_penalty_am_pct"), ("pm_peak", "peak_penalty_pm_pct")):
                 v = dimension_value(ds, c["valid_dates"], city, "peak_penalty", mode, band)
                 m[key] = None if v is None else round(v["value"], 2)
+            w7 = c["l1"][mode].get("predictability")
+            m["reliability_p85_p50"] = None if w7 is None else w7["value"]
+            m["predictability_n_cells"] = 0 if w7 is None else w7["n_cells"]
             m["peak_cost"] = peak_cost(ds, c["valid_dates"], mode)
             m["speed_by_stop_spacing"] = speed_by_spacing(ds, c["valid_dates"], mode)
             v = dimension_value(ds, c["valid_dates"], city, "regularity", mode, "all_day")
             m["ewt_min"] = None if v is None else round(v["value"], 3)
             if mode != "street":
-                v = dimension_value(ds, c["valid_dates"], city, "service", mode, cfg["service"]["band"])
+                v = dimension_value(ds, c["valid_dates"], city, "service_dep", mode, cfg["service"]["band"])
                 m["service_dep_per_hour"] = None if v is None else round(v["value"], 2)
+            v = dimension_value(ds, c["valid_dates"], city, "service", mode, cfg["service_coverage"]["band"])
+            m["service_population_share_pct"] = None if v is None else round(v["value"], 1)
             cols = _PUNCT
             tot = _cell(ds, c["valid_dates"], mode, "band", "all_day", cols).sum(axis=0)
             m["punctuality_share"] = None if tot[0] <= 0 else {
@@ -323,7 +327,8 @@ def build_hourly(c: dict, edition: str, method_version: str) -> dict:
     return {"city": c["city"], "edition": edition, "method_version": method_version, "day_type": DAY_TYPE, "unit": "km/h", "modes": modes}
 
 
-LINES_HEADER = ["city", "mode", "route", "n_days", "n_obs", "speed_kmh", "punctuality_on_time_pct", "n_punctuality_obs", "ewt_min", "n_headways", "status"]
+LINES_HEADER = ["city", "mode", "route", "n_days", "n_obs", "speed_kmh", "punctuality_on_time_pct", "n_punctuality_obs", "ewt_min", "n_headways",
+                "delay_growth_s_per_km", "worst_seg_id", "worst_seg_growth_s_per_km", "status"]
 
 
 def build_lines(c: dict) -> list[list]:
@@ -334,15 +339,32 @@ def build_lines(c: dict) -> list[list]:
         return []
     floor = metrics_cfg()["dimension_gate"]["min_obs"]["speed"]
     sub = ds[(ds.kind == "line") & ds.date.isin(c["valid_dates"])]
+    worst = worst_segments(c["city"], c.get("edition"))
     rows = []
     for (mode, key), g in sub.groupby(["mode", "key"]):
-        s = g[["dist_m", "time_s", "n", "pu_n", "pu_on", "hw_n", "hw_sum", "hw_sum2", "shw_sum", "shw_sum2"]].fillna(0).sum()
+        s = g[[c for c in ("dist_m", "time_s", "n", "pu_n", "pu_on", "hw_n", "hw_sum", "hw_sum2", "shw_sum", "shw_sum2",
+                           "sc_dist_m", "sc_time_s", "sc_sched_s") if c in g]].fillna(0).sum()
+        # seconds of delay gained per km = (sum T - sum T_sched) / sum L over rows with a scheduled time (docs/03 §4.7)
+        growth = (s.sc_time_s - s.sc_sched_s) / (s.sc_dist_m / 1000.0) if s.get("sc_dist_m", 0) > 0 else None
         speed = s.dist_m / s.time_s * 3.6 if s.time_s > 0 else None
         pun = s.pu_on / s.pu_n * 100.0 if s.pu_n > 0 else None
         ewt = (s.hw_sum2 / (2 * s.hw_sum) - s.shw_sum2 / (2 * s.shw_sum)) / 60.0 if s.hw_sum > 0 and s.shw_sum > 0 else None
         rows.append([c["city"], mode, key, int(g.date.nunique()), int(s.n), _r(speed, 2), _r(pun, 1), int(s.pu_n), _r(ewt, 3), int(s.hw_n),
-                     "ok" if s.n >= floor else "thin"])
+                     _r(growth, 1), *worst.get((mode, key), (None, None)), "ok" if s.n >= floor else "thin"])
     return rows
+
+
+def worst_segments(city: str, edition: str | None) -> dict[tuple[str, str], tuple[str, float]]:
+    """{(mode, route): (seg_id, s/km)}: the line's segment (L1 all_day, q ok) where delay grows fastest
+    (docs/03 §4.7). Empty when L1 lacks `delay_growth_s_per_km` (written before ADR-0008)."""
+    l1 = cov_mod.load_l1(city, edition) if edition else None
+    if l1 is None or "delay_growth_s_per_km" not in l1[0].columns:
+        return {}
+    stats, dim = l1
+    s = stats[(stats.band == "all_day") & (stats.q == "ok")].dropna(subset=["delay_growth_s_per_km"]).set_index("seg_id")
+    d = dim[dim.seg_id.isin(s.index)].explode("routes")
+    d = d.assign(g=d.seg_id.map(s.delay_growth_s_per_km)).sort_values("g", ascending=False).drop_duplicates(["primary_mode", "routes"])
+    return {(str(m), str(r)): (sid, round(float(g), 1)) for m, r, sid, g in zip(d.primary_mode, d.routes, d.seg_id, d.g)}
 
 
 def _r(x, nd):

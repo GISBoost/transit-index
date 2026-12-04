@@ -100,12 +100,15 @@ def build_segment_stats(l0: pd.DataFrame) -> pd.DataFrame:
     """L1 (docs/04 §2): one row per (seg_id, band); day_type is always WEEKDAY here."""
     if l0.empty:
         return pd.DataFrame(columns=["seg_id", "band", "day_type", "n_obs", "n_days", "n_trips",
-                                      "v_p20", "v_p50", "v_p80", "v_ff", "v_sched_p50", "slowdown",
+                                      "v_p20", "v_p50", "v_p80", "v_ff", "v_sched_p50", "t_p50", "t_pq", "delay_growth_s_per_km", "slowdown",
                                       "sum_dist_m", "sum_time_s", "length_m", "q"])
     l0 = _tag_ok(l0)
     b = expand_bands(l0).copy()
     b["speed_kmh"] = b.seg_dist_m / b.seg_time_s * 3.6
+    upq = metrics_cfg()["predictability"]["upper_q"]  # W7 (ADR-0008): t_pq / t_p50 per cell
     b["v_sched_kmh"] = (b.seg_dist_m / b.sched_pass_time_s * 3.6).where(b.sched_pass_time_s > 0)
+    sc = b.sched_pass_time_s > 0  # delay growth per km (docs/03 §4.7): rows with a scheduled time only
+    b["_sc_l"], b["_sc_d"] = b.seg_dist_m.where(sc, 0.0), (b.seg_time_s - b.sched_pass_time_s).where(sc, 0.0)
 
     g = b.groupby(["seg_id", "cell_band"], observed=True)
     stats = g.agg(
@@ -116,10 +119,15 @@ def build_segment_stats(l0: pd.DataFrame) -> pd.DataFrame:
         v_p50=("speed_kmh", "median"),
         v_p80=("speed_kmh", lambda s: float(s.quantile(0.80))),
         v_sched_p50=("v_sched_kmh", "median"),
+        t_p50=("seg_time_s", "median"),
+        t_pq=("seg_time_s", lambda s: float(s.quantile(upq))),
         sum_dist_m=("seg_dist_m", "sum"),
         sum_time_s=("seg_time_s", "sum"),
         length_m=("seg_dist_m", "median"),
+        _sc_l=("_sc_l", "sum"), _sc_d=("_sc_d", "sum"),
     ).reset_index().rename(columns={"cell_band": "band"})
+    stats["delay_growth_s_per_km"] = (stats.pop("_sc_d") / (stats["_sc_l"] / 1000.0)).where(stats["_sc_l"] > 0)
+    stats = stats.drop(columns="_sc_l")
     stats["day_type"] = "WEEKDAY"
 
     ff = mr.free_flow_kmh(l0)  # per seg_id, across all bands (docs/03 §3 "Dlaczego kara szczytu..."): diagnostic only

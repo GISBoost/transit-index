@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from .config import metrics_cfg
-from .paths import DATA
+from .paths import DATA, mr
 
 MODES = ("street", "bus", "tram")
 BANDS = ("all_day", "am_peak", "midday", "pm_peak", "evening")
@@ -31,6 +31,20 @@ def load_l1(city: str, edition: str) -> tuple[pd.DataFrame, pd.DataFrame] | None
     if not (s.exists() and g.exists()):
         return None
     return pd.read_parquet(s), pd.read_parquet(g)
+
+
+def predictability(stats: pd.DataFrame) -> dict | None:
+    """W7 (docs/03 §4.5) from L1: length-weighted median of t_pq / t_p50 over segment x named band
+    cells; same cells and value as `mr.predictability_ratio` on the pooled rows. None for L1 files
+    written before ADR-0008 (no t_pq column)."""
+    if "t_pq" not in stats.columns:
+        return None
+    p = metrics_cfg()["predictability"]
+    c = stats[stats.band.isin(BANDS[1:]) & (stats.n_obs >= p["min_obs_per_segment"])
+              & (stats.length_m >= p["min_length_m"]) & (stats.t_p50 > 0)]
+    if c.empty:
+        return None
+    return {"value": round(float(mr.weighted_median(c.t_pq / c.t_p50, c.length_m)), 4), "n_cells": int(len(c))}
 
 
 def compute(stats: pd.DataFrame, dim: pd.DataFrame) -> dict:
@@ -55,7 +69,8 @@ def compute(stats: pd.DataFrame, dim: pd.DataFrame) -> dict:
             routes.update(str(x) for x in r)
         n_routes, n_ok = len(routes), int(len(ok_all))
         out[mode] = {"coverage": cov, "n_routes": n_routes, "n_ok_segments": n_ok,
-                     "passes_mode_min": n_routes >= mm["routes"] and n_ok >= mm["segments"]}
+                     "passes_mode_min": n_routes >= mm["routes"] and n_ok >= mm["segments"],
+                     "predictability": predictability(stats[stats.seg_id.isin(seg_len.index)])}
     return out
 
 

@@ -231,6 +231,24 @@ def punctuality_shares(df: pd.DataFrame, on_time_s=(-60, 180), late_s=600, exclu
     return {"n": n, "early": early / n, "on_time": on_time / n, "late": late / n, "very_late": very_late / n}
 
 
+def predictability_cells(df: pd.DataFrame, upper_q: float = 0.85, min_obs: int = 10, min_length_m: float = 100.0) -> pd.DataFrame:
+    """W7 (docs/03 §4.5, ADR-0008): per (seg_id, band) cell r = P_upper(T) / P50(T), T = seg_time_s,
+    all rows of the cell pooled (trip-to-trip and day-to-day), cells with >= min_obs and median
+    length >= min_length_m. Returns columns seg_id, band, r, length_m."""
+    u = usable(df)
+    g = u.groupby(["seg_id", "band"], observed=True)
+    c = g.agg(n=("seg_time_s", "size"), p50=("seg_time_s", "median"),
+              pq=("seg_time_s", lambda s: float(s.quantile(upper_q))), length_m=("seg_dist_m", "median")).reset_index()
+    c = c[(c.n >= min_obs) & (c.length_m >= min_length_m) & (c.p50 > 0)]
+    return c.assign(r=c.pq / c.p50)[["seg_id", "band", "r", "length_m"]]
+
+
+def predictability_ratio(df: pd.DataFrame, upper_q: float = 0.85, min_obs: int = 10, min_length_m: float = 100.0) -> tuple[float, int]:
+    """City W7: length-weighted median of `predictability_cells` r. (value, n_cells); less = better."""
+    c = predictability_cells(df, upper_q, min_obs, min_length_m)
+    return (weighted_median(c.r, c.length_m), len(c)) if len(c) else (float("nan"), 0)
+
+
 def ewt_minutes(df: pd.DataFrame, frequent_headway_s: float = 600) -> tuple[float, int]:
     """Nadmiar czasu oczekiwania (docs/03 §4.2): AWT - SWT, agregacja zbiorcza (Σh²/2Σh), tylko
     linie częste (`sched_headway_s < frequent_headway_s`), bez odstępów przez przerwę w nagraniu.
@@ -271,6 +289,27 @@ def service_offer_per_hour(dep: pd.DataFrame, band_hours, min_stop_departures: i
         return float("nan"), 0
     per_hour = n_dep / len(set(band_hours))
     return float(per_hour.median()), int(len(n_dep))
+
+
+def service_population_share(dep: pd.DataFrame, stops_xy: pd.DataFrame, pop: pd.DataFrame, band_hours,
+                             radius_m: float = 400.0, min_departures_per_h: float = 6.0) -> tuple[float, int]:
+    """W12 (ADR-0008): udział mieszkańców obszaru w promieniu `radius_m` (w linii prostej) od
+    przystanku z >= `min_departures_per_h` rozkładowymi odjazdami/h w paśmie (oba kierunki).
+    `dep`: stop_id, hour (tryb i obszar już wybrane); `stops_xy`: stop_id, x, y (metry);
+    `pop`: x, y, pop (metry, komórki siatki w obszarze miasta). Zwraca (udział 0-1, liczba przystanków)."""
+    import shapely
+
+    total = float(pop["pop"].sum())
+    if total <= 0:
+        return float("nan"), 0
+    per_h = dep[dep.hour.isin(band_hours)].groupby("stop_id").size() / len(set(band_hours))
+    good = stops_xy[stops_xy.stop_id.isin(per_h[per_h >= min_departures_per_h].index)]
+    if good.empty:
+        return 0.0, 0
+    tree = shapely.STRtree(shapely.points(good.x.to_numpy(), good.y.to_numpy()))
+    hit = tree.query(shapely.points(pop.x.to_numpy(), pop.y.to_numpy()), predicate="dwithin", distance=radius_m)
+    covered = np.unique(hit[0])
+    return float(pop["pop"].to_numpy()[covered].sum() / total), int(len(good))
 
 
 def service_offer_share_above(dep: pd.DataFrame, band_hours, threshold_per_hour: float = 4.0, min_stop_departures: int = 1) -> float:

@@ -265,7 +265,7 @@
             "number",
             "null"
           ],
-          "description": "v1.1, eksperymentalne"
+          "description": "W7 Przewidywalność (ADR-0008, propozycja): mediana ważona długością P85(T)/P50(T) po odcinek x pasmo; mniej = lepiej"
         },
         "median_stop_spacing_m": {
           "type": [
@@ -430,6 +430,18 @@
               }
             }
           }
+        },
+        "predictability_n_cells": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "liczba komórek odcinek x pasmo w W7"
+        },
+        "service_population_share_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "W12 (ADR-0008): % mieszkańców obszaru w promieniu service_coverage.radius_m od przystanku z >= min_departures_per_h odjazdami/h (rozkład); null bez siatki ludności"
         }
       }
     }

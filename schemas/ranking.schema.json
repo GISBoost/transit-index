@@ -54,7 +54,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^(street|bus|tram)_(speed|peak_penalty|punctuality|ewt|frequency)(_(am_peak|midday|pm_peak|evening))?$",
+          "pattern": "^(street|bus|tram)_(speed|peak_penalty|punctuality|ewt|service)(_(am_peak|midday|pm_peak|evening))?$",
           "description": "<tryb>_<wymiar>, np. bus_punctuality (docs/03 §2 i §4)"
         },
         "dimension": {

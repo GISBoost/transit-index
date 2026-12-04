@@ -43,6 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     ge.add_argument("--to", dest="end", default=None)
     ge.add_argument("--no-accept", action="store_true", help="skip the z14+ acceptance check")
 
+    st = sub.add_parser("streets", help="slowest streets (OSM names) and segments slower than walking/cycling -> <city>/streets.json; needs segments.geojson.gz")
+    st.add_argument("--cities", nargs="*", default=None)
+    st.add_argument("--edition", default=DEFAULT_EDITION)
+
     m = sub.add_parser("metrics", help="city x mode x band headline values (reports/m2/metrics/<city>.json)")
     m.add_argument("--from", dest="start", required=True)
     m.add_argument("--to", dest="end", required=True)
@@ -114,6 +118,19 @@ def main(argv: list[str] | None = None) -> int:
             rp.write_text(json.dumps(rep, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
             acc = entry.get("acceptance", {}).get("pass")
             print(f"   segments {entry['segments_in_tiles']}/{entry['segments_l1']} straight(length)={entry['geometry_straight_share_length']} accept={acc} {entry['bytes']}", flush=True)
+    elif a.cmd == "streets":
+        from . import edition, streets
+        from .config import metrics_cfg
+
+        for city in a.cities or candidate_cities():
+            src = streets.DATA / "editions" / a.edition / city / "segments.geojson.gz"
+            if not src.exists():
+                print(f"{city:10s} brak segments.geojson.gz (uruchom `ti geometry`)", flush=True)
+                continue
+            doc = streets.run(city, a.edition, metrics_cfg()["method_version"])
+            edition._write_json(src.parent / "streets.json", doc, "streets")
+            print(f"{city:10s} dopasowane {doc['matched_share_of_segments']:.0%} odcinków, ulic: {len(doc['streets']['all_day'])}, "
+                  f"wolniej niż pieszo: {len(doc['slower_than']['walk'])}, niż rower: {len(doc['slower_than']['bike'])}", flush=True)
     elif a.cmd == "metrics":
         from . import metrics
 

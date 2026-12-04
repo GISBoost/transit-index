@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cities/{city}/streets.json - najwolniejsze ulice i odcinki wolniejsze od pieszego/rowerzysty (docs/03 §4.7)",
+  "type": "object",
+  "required": [
+    "city",
+    "edition",
+    "method_version",
+    "matched_share_of_segments",
+    "speed_note",
+    "source",
+    "streets",
+    "slower_than",
+    "thresholds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "city": {
+      "type": "string"
+    },
+    "edition": {
+      "type": "string"
+    },
+    "method_version": {
+      "type": "string"
+    },
+    "placeholder": {
+      "type": "boolean"
+    },
+    "matched_share_of_segments": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "speed_note": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "streets": {
+      "type": "object",
+      "required": [
+        "all_day",
+        "pm_peak"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "all_day": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "speed_kmh",
+              "length_m",
+              "n_segments",
+              "n_obs"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "speed_kmh": {
+                "type": "number"
+              },
+              "length_m": {
+                "type": "number"
+              },
+              "n_segments": {
+                "type": "integer"
+              },
+              "n_obs": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "pm_peak": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "speed_kmh",
+              "length_m",
+              "n_segments",
+              "n_obs"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "speed_kmh": {
+                "type": "number"
+              },
+              "length_m": {
+                "type": "number"
+              },
+              "n_segments": {
+                "type": "integer"
+              },
+              "n_obs": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "slower_than": {
+      "type": "object",
+      "required": [
+        "walk",
+        "bike"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "walk": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "seg_id",
+              "speed_kmh",
+              "length_m",
+              "n_obs"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "seg_id": {
+                "type": "string"
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "speed_kmh": {
+                "type": "number"
+              },
+              "length_m": {
+                "type": "number"
+              },
+              "n_obs": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "bike": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "seg_id",
+              "speed_kmh",
+              "length_m",
+              "n_obs"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "seg_id": {
+                "type": "string"
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "speed_kmh": {
+                "type": "number"
+              },
+              "length_m": {
+                "type": "number"
+              },
+              "n_obs": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object"
+    }
+  }
+}

@@ -97,3 +97,85 @@ def test_spacing_class_edges():
     import ti.daystats as daystats
     c = daystats.spacing_class(pd.Series([299.9, 300.0, 499.0, 500.0]), [300, 500])
     assert list(c) == ["lt300", "300_500", "300_500", "ge500"]
+
+
+def test_w7_from_l1_equals_reference_on_pooled_rows():
+    import ti.aggregate as aggregate
+    import ti.coverage as coverage
+    from ti.paths import mr
+    from test_m3_gate import _l0
+
+    l0 = _l0(n_days=6)
+    p = CFG["predictability"]
+    l0 = l0[l0.band.astype(str).isin(("am_peak", "midday", "pm_peak", "evening"))]
+    ref, n = mr.predictability_ratio(l0.assign(seg_status="ok"), p["upper_q"], p["min_obs_per_segment"], p["min_length_m"])
+    got = coverage.predictability(aggregate.build_segment_stats(l0))
+    assert n > 0 and got["n_cells"] == n and got["value"] == pytest.approx(ref, abs=1e-4) and ref > 1
+
+
+def test_w12_population_share_and_ranking_value():
+    import ti.daystats as daystats
+    import ti.edition as edition
+    from ti.paths import mr
+
+    hours = CFG["bands"][CFG["service_coverage"]["band"]]
+    need = CFG["service_coverage"]["min_departures_per_h"]
+    dep = pd.DataFrame({"stop_id": ["A"] * need * len(hours) + ["B"] * len(hours),
+                        "hour": [h for h in hours for _ in range(need)] + list(hours)})
+    stops = pd.DataFrame({"stop_id": ["A", "B"], "x": [0.0, 5000.0], "y": [0.0, 0.0]})
+    r = CFG["service_coverage"]["radius_m"]
+    pop = pd.DataFrame({"x": [r - 1, r + 1, 5000.0], "y": [0.0, 0.0, 0.0], "pop": [30.0, 50.0, 20.0]})
+    share, n = mr.service_population_share(dep, stops, pop, hours, r, need)
+    assert n == 1 and share == pytest.approx(0.30)  # only A is frequent; B's resident is not covered
+
+    band = CFG["service_coverage"]["band"]
+    w12 = {f"2026-09-0{d}": {"street": (float("nan"), 1, s), "bus": (4.0, 10, s)} for d, s in ((8, 0.3), (9, 0.5), (10, 0.4))}
+    ds = daystats.compute(pd.DataFrame(), None, w12)
+    v = edition.dimension_value(ds, sorted(w12), "t", "service", "street", band)
+    assert v["value"] == pytest.approx(40.0) and v["n_days"] == 3
+    assert edition.dimension_value(ds, sorted(w12), "t", "service_dep", "bus", CFG["service"]["band"])["value"] == pytest.approx(4.0)
+
+
+def test_delay_growth_per_line_and_worst_segment(tmp_path, monkeypatch):
+    import ti.aggregate as aggregate
+    import ti.coverage as coverage
+    import ti.daystats as daystats
+    import ti.edition as edition
+    from test_m3_gate import _l0
+
+    l0 = _l0(n_days=6)
+    ds = daystats.compute(l0)
+    dates = sorted(l0.service_date.unique())
+    stats, dim = aggregate.build_segment_stats(l0), aggregate.build_segments_dim(l0)
+    monkeypatch.setattr(coverage, "load_l1", lambda city, ed: (stats, dim))
+    c = {"city": "t", "edition": "e", "ds": ds, "valid_dates": dates}
+    rows = {(r[1], r[2]): dict(zip(edition.LINES_HEADER, r)) for r in edition.build_lines(c)}
+    u = l0[(l0["mode"] == "bus") & (l0.route_short_name == "L0") & l0.hour.between(6, 21)]
+    exp = (u.seg_time_s.sum() - u.sched_pass_time_s.sum()) / (u.seg_dist_m.sum() / 1000)
+    row = rows[("bus", "L0")]
+    assert row["delay_growth_s_per_km"] == pytest.approx(exp, abs=0.1)
+    a = stats[(stats.band == "all_day") & (stats.q == "ok")].set_index("seg_id").delay_growth_s_per_km
+    segs = dim[dim.routes.map(lambda r: "L0" in r) & (dim.primary_mode == "bus")].seg_id
+    assert row["worst_seg_id"] == a.reindex(segs).idxmax()
+
+
+def test_streets_match_and_summary():
+    import geopandas as gpd
+    from shapely.geometry import LineString
+
+    import ti.streets as streets
+    from ti.config import geometry_cfg
+
+    c = geometry_cfg()["streets"]
+    segs = gpd.GeoDataFrame({"seg_id": ["a", "b", "c"]}, geometry=[LineString([(0, 0), (500, 0)]), LineString([(0, 300), (400, 300)]),
+                                                                   LineString([(0, 0), (0, 300)])], crs=3857)
+    ways = gpd.GeoDataFrame({"name": ["Main", "Main", "Side"]}, geometry=[LineString([(-10, 5), (260, 5)]), LineString([(250, 5), (600, 5)]),
+                                                                          LineString([(0, 290), (100, 290)])], crs=3857)
+    m = streets.match(segs, ways, c["buffer_m"], c["min_overlap_share"])
+    assert m.to_dict() == {"a": "Main"}  # b: 'Side' covers only ~1/4 of it; c: crosses, no dominant name
+    stats = pd.DataFrame({"seg_id": ["a", "a"], "band": ["all_day", "pm_peak"], "q": ["ok", "ok"], "sum_dist_m": [5000.0, 5000.0],
+                          "sum_time_s": [3600.0, 7200.0], "length_m": [500.0, 500.0], "n_obs": [10, 10], "v_p50": [5.0, c["slower_than"]["walk_kmh"] - 1]})
+    meta = pd.DataFrame({"from_name": ["X"], "to_name": ["Y"]}, index=["a"])
+    s = streets.summarize(stats, m, meta)
+    assert s["streets"]["all_day"][0] == {"name": "Main", "speed_kmh": 5.0, "length_m": 500, "n_segments": 1, "n_obs": 10}
+    assert [x["seg_id"] for x in s["slower_than"]["walk"]] == ["a"] and s["slower_than"]["walk"][0]["street"] == "Main"

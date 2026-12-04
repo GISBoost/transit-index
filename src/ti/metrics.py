@@ -19,7 +19,7 @@ import yaml
 
 from . import aggregate, sched, static_store
 from .config import candidate_cities
-from .paths import CONFIG, DATA, REPORTS, fx, mr
+from .paths import CONFIG, DATA, REPORTS, STATIC_STORE, fx, mr
 
 CFG = yaml.safe_load((CONFIG / "metrics.yaml").read_text(encoding="utf-8"))
 MODE_GROUPS = {"bus": ("bus",), "tram": ("tram",), "all": ("bus", "tram")}
@@ -101,11 +101,45 @@ def _has_stop_times(sha: str) -> bool:
     return (DATA / "static" / sha / "stop_times.parquet").exists()
 
 
-def service_offer_day(city: str, date: str, inside_by_sha: dict) -> dict[str, tuple[float, int]] | None:
-    """W12 for one reference day (docs/03 §4.3): {mode: (departures/hour median over stops, n_stops)}
-    from that day's own static, or None when the day has no static with stop_times."""
-    svc = CFG["service"]
+POPULATION_DIR = DATA / "population"
+
+
+@lru_cache
+def population_points(city: str) -> tuple[pd.DataFrame, str] | None:
+    """Population grid of the city area (`data/population/<city>.parquet`: lon, lat, pop per cell
+    centroid, cells inside the polygon; built by `scripts/population_grid.py`) projected to metres,
+    with the CRS used. None when the city has no grid yet: W12 stays the old median only."""
+    p = POPULATION_DIR / f"{city}.parquet"
+    if not p.exists():
+        return None
+    import geopandas as gpd
+
+    from .config import area_polygon
+
+    g = pd.read_parquet(p)
+    pts = gpd.GeoDataFrame(g, geometry=gpd.points_from_xy(g.lon, g.lat), crs=4326)
+    pts = pts[pts.within(area_polygon(city))]
+    crs = pts.estimate_utm_crs()
+    pts = pts.to_crs(crs)
+    return pd.DataFrame({"x": pts.geometry.x, "y": pts.geometry.y, "pop": pts["pop"].astype(float)}), crs.to_string()
+
+
+def _stops_xy(sha: str, crs: str) -> pd.DataFrame:
+    import geopandas as gpd
+
+    s = pd.read_parquet(STATIC_STORE / sha / "stops.parquet").dropna()
+    g = gpd.GeoDataFrame(s, geometry=gpd.points_from_xy(s.stop_lon.astype(float), s.stop_lat.astype(float)), crs=4326).to_crs(crs)
+    return pd.DataFrame({"stop_id": s.stop_id.to_numpy(), "x": g.geometry.x.to_numpy(), "y": g.geometry.y.to_numpy()})
+
+
+def service_offer_day(city: str, date: str, inside_by_sha: dict) -> dict[str, tuple[float, int, float | None]] | None:
+    """W12 for one reference day from that day's own static, or None when the day has no static
+    with stop_times: {mode: (departures/hour median over stops, n_stops, population share | None)}
+    (docs/03 §4.3; the share is ADR-0008's published W12, None without a population grid).
+    Modes bus, tram and street (street: share only, departures of both modes at a stop add up)."""
+    svc, cov = CFG["service"], CFG["service_coverage"]
     band_hours = tuple(CFG["bands"][svc["band"]])
+    cov_hours = tuple(CFG["bands"][cov["band"]])
     sha = static_sha_for(city, date)
     if sha is None or not _has_stop_times(sha):
         return None
@@ -114,7 +148,18 @@ def service_offer_day(city: str, date: str, inside_by_sha: dict) -> dict[str, tu
         _, inside = static_store.load(sha, city)
         inside_by_sha[sha] = inside
     dep = dep[dep.stop_id.isin(inside_by_sha[sha])]
-    return {mode: mr.service_offer_per_hour(dep[dep["mode"] == mode], band_hours, svc["min_stop_departures"]) for mode in ("bus", "tram")}
+    pop = population_points(city)
+    xy = _stops_xy(sha, pop[1]) if pop else None
+    out = {}
+    for mode, modes in (("bus", ("bus",)), ("tram", ("tram",)), ("street", ("bus", "tram"))):
+        d = dep[dep["mode"].isin(modes)]
+        v, n = mr.service_offer_per_hour(d, band_hours, svc["min_stop_departures"]) if mode != "street" else (float("nan"), 0)
+        share = None
+        if pop:
+            share, n_pop = mr.service_population_share(d, xy, pop[0], cov_hours, cov["radius_m"], cov["min_departures_per_h"])
+            n = n if mode != "street" else n_pop
+        out[mode] = (v, n, share)
+    return out
 
 
 def _service_offer(city: str, dates: list[str], inside_by_sha: dict) -> dict:
@@ -129,8 +174,8 @@ def _service_offer(city: str, dates: list[str], inside_by_sha: dict) -> dict:
         if day is None:
             continue
         n_days_used += 1
-        for mode, (v, _) in day.items():
-            if v == v:
+        for mode, (v, _, _share) in day.items():
+            if mode in per_mode_daily and v == v:
                 per_mode_daily[mode].append(v)
     result = {"n_days": n_days_used}
     for mode, values in per_mode_daily.items():

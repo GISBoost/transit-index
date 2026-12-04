@@ -12,10 +12,12 @@ Long format, one row per (date, mode, kind, key); columns not used by a kind are
 | `band`    | all_day/am_peak/...      | dist_m, time_s, n, pu_*, hw_n, hw_sum, hw_sum2, shw_sum, shw_sum2  |
 | `hour`    | h06 ... h21              | dist_m, time_s, n                                                  |
 | `line`    | route_short_name         | as `band` (all_day cell only; bus and tram, not street)           |
+|           |                          | sc_dist_m, sc_time_s, sc_sched_s: rows with a scheduled pass time  |
 | `w3`      | am_peak / pm_peak        | w3_t_s (observed time), w3_exp_s (time at reference speed), n      |
 | `w3_hour` | h06 ... h21              | as `w3`, per hour (week grid, docs/03 §4.6; ADR-0008)              |
 | `spacing` | lt300 / 300_500 / ge500  | dist_m, time_s, n of all_day rows by segment length class (W1)     |
 | `w12`     | band from `service.band` | value (departures/hour, median over stops), n (stops)              |
+| `w12_pop` | band from `service_coverage.band` | value (share of residents near a frequent stop, ADR-0008), n (stops) |
 | `coverage`| am_peak/midday/...       | value (share of the band's hours recorded; mode `street`)          |
 
 Mode groups: `street` = bus + tram (docs/03 §1), `bus`, `tram`. Reference day: WEEKDAY minus public
@@ -39,13 +41,14 @@ from .paths import DATA, REPORTS, mr
 
 MODE_GROUPS = {"street": ("bus", "tram"), "bus": ("bus",), "tram": ("tram",)}
 COLS = ["dist_m", "time_s", "n", "pu_n", "pu_early", "pu_on", "pu_late", "pu_vlate",
-        "hw_n", "hw_sum", "hw_sum2", "shw_sum", "shw_sum2", "w3_t_s", "w3_exp_s", "value"]
+        "hw_n", "hw_sum", "hw_sum2", "shw_sum", "shw_sum2", "w3_t_s", "w3_exp_s", "value",
+        "sc_dist_m", "sc_time_s", "sc_sched_s"]
 KEYS = ["date", "mode", "kind", "key"]
 
 
 # Only these L0 columns are read: a full-width load of a big city (Warszawa, Rzym) peaked at the
 # 16 GB of a GitHub runner and got OOM-killed (docs/progress.md, 2026-10-06).
-USED_COLUMNS = ["service_date", "day_type", "in_area", "mode", "route_short_name", "seg_id", "hour", "seg_dist_m", "seg_time_s",
+USED_COLUMNS = ["service_date", "day_type", "in_area", "mode", "route_short_name", "seg_id", "hour", "seg_dist_m", "seg_time_s", "sched_pass_time_s",
                 "delay_s", "is_first_stop", "headway_s", "sched_headway_s", "headway_spans_outage"]
 
 
@@ -69,6 +72,8 @@ def _component_frame(rows: pd.DataFrame, group_cols: list[str]) -> pd.DataFrame:
         counted &= ~r.is_first_stop.astype(bool)
     h, sh = r.headway_s.astype(float), r.sched_headway_s.astype(float)
     counted &= sh.isna() | (sh > cfg["punctuality_scope"]["min_sched_headway_s"])  # W10: infrequent only (ADR-0008)
+    sct = r.sched_pass_time_s.astype(float)
+    sc_ok = sct.notna() & (sct > 0)
     hw_ok = (sh < reg["frequent_headway_s"]) & (~r.headway_spans_outage.astype(bool)) & h.notna() & sh.notna() & (h > 0) & (sh > 0)
     work = pd.DataFrame({
         **{c: r[c].astype(str) if c != "hour" else r[c] for c in group_cols},
@@ -81,6 +86,9 @@ def _component_frame(rows: pd.DataFrame, group_cols: list[str]) -> pd.DataFrame:
         "hw_n": hw_ok.astype(float),
         "hw_sum": h.where(hw_ok, 0.0), "hw_sum2": (h ** 2).where(hw_ok, 0.0),
         "shw_sum": sh.where(hw_ok, 0.0), "shw_sum2": (sh ** 2).where(hw_ok, 0.0),
+        # delay growth (docs/03 §4.7): rows with a scheduled pass time only
+        "sc_dist_m": r.seg_dist_m.astype(float).where(sc_ok, 0.0), "sc_time_s": r.seg_time_s.astype(float).where(sc_ok, 0.0),
+        "sc_sched_s": sct.where(sc_ok, 0.0),
     })
     return work.groupby(group_cols, observed=True, sort=True).sum().reset_index()
 
@@ -235,9 +243,11 @@ def compute(l0: pd.DataFrame, coverage_by_date: dict[str, dict[str, float]] | No
                 parts.append(w3.rename(columns={"service_date": "date"}).assign(mode=mode, kind="w3", key=pb))
 
     for date, per_mode in (w12_by_date or {}).items():
-        for mode, (v, n_stops) in per_mode.items():
+        for mode, (v, n_stops, share) in per_mode.items():
             if v == v:
                 parts.append(pd.DataFrame([{"date": date, "mode": mode, "kind": "w12", "key": cfg["service"]["band"], "value": float(v), "n": float(n_stops)}]))
+            if share is not None and share == share:
+                parts.append(pd.DataFrame([{"date": date, "mode": mode, "kind": "w12_pop", "key": cfg["service_coverage"]["band"], "value": float(share), "n": float(n_stops)}]))
     for date, cov in (coverage_by_date or {}).items():
         for band, share in cov.items():
             parts.append(pd.DataFrame([{"date": date, "mode": "street", "kind": "coverage", "key": band, "value": float(share)}]))
