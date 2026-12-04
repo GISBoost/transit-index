@@ -8,6 +8,7 @@ defects:
   - {city: prague,    id: suburban_lines,    detail: "PID feed includes regional lines and rail (route_type 2); bus speed 28.1 km/h without area filter", action: area_filter}
   - {city: zagreb,    id: suburban_lines,    detail: "High bus speed (24.1 km/h) suggests suburban lines", action: area_filter}
   - {city: nicosia,   id: suburban_lines,    detail: "High bus speed (27.2 km/h) suggests intercity lines", action: area_filter}
+  - {city: nicosia,   id: reconstruction_bias, detail: "FA-18 (stationary < 2 km/h dropped) raises the speed level by 5.9% vs the raw-GPS estimator (other cities 0.1-2.2%; docs/12-family-a-verification.md), moving Nicosia 2nd -> 4th; owner decision 2026-12-04: excluded from the pilot ranking (ADR-0008)", action: exclude}
   - {city: poznan,    id: static_ahead,      detail: "Next-period static published ahead of time; ~1 day in 3 degraded (detect via share of unknown trip_id)", action: gate}
   - {city: lodz,      id: trip_id_renumbering, detail: "trip_id renumbered every 1-3 days; use same-day static, check share of trips without shape_id each day", action: same_day_static}
   - {city: gdansk,    id: no_stop_sequence,  detail: "No current_stop_sequence / stop_id in positions: weaker matching window (has speed on 100% of entities)", action: gate}

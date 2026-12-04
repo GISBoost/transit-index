@@ -76,6 +76,7 @@ def test_reference_day_l0_filters_weekday_and_holiday(tmp_path, monkeypatch):
     pd.DataFrame([_l0_row(service_date="2026-09-28", seg_id="X>Y", mode="other")]).to_parquet(tmp_path / "obs" / "testcity" / "2026-09-28.parquet")
     monkeypatch.setattr(aggregate, "holidays", config.holidays)
 
+    pd.DataFrame([_l0_row(service_date="2026-09-29")]).iloc[0:0].to_parquet(tmp_path / "obs" / "testcity" / "2026-09-29.parquet")  # empty day (Turin)
     out = aggregate.reference_day_l0("testcity", "2026-09-01", "2026-12-01")
     assert set(out.service_date.astype(str)) == {"2026-09-24"}  # not Saturday, not out-of-area, not the holiday
     # milestone-reviewer M2 finding: metro/rail ("other") must not leak into segment_stats/segments.parquet
@@ -185,3 +186,31 @@ def test_apply_config_bands_rederives_stale_band_from_hour():
     old = pd.DataFrame({"hour": [6, 8, 9, 13, 14, 17, 18, 21, 22], "band": ["shoulder", "am_peak", "shoulder", "midday", "shoulder", "pm_peak", "shoulder", "evening", "shoulder"]})
     new = aggregate.apply_config_bands(old)
     assert new.band.astype(str).tolist() == ["shoulder", "am_peak", "midday", "midday", "pm_peak", "pm_peak", "evening", "evening", "shoulder"]
+
+
+def test_concat_categorical_keeps_categories_and_values():
+    a = pd.DataFrame({"seg_id": pd.Categorical(["A>B", "B>C"]), "x": [1.0, 2.0]})
+    b = pd.DataFrame({"seg_id": pd.Categorical(["C>D", "A>B"]), "x": [3.0, 4.0]})
+    out = aggregate.concat_categorical([a, b])
+    assert isinstance(out.seg_id.dtype, pd.CategoricalDtype)
+    assert out.seg_id.astype(str).tolist() == ["A>B", "B>C", "C>D", "A>B"] and out.x.tolist() == [1.0, 2.0, 3.0, 4.0]
+    plain = pd.DataFrame({"seg_id": ["D>E"], "x": [5.0]})  # one day without the categorical dtype (Turin)
+    out = aggregate.concat_categorical([plain, a])
+    assert isinstance(out.seg_id.dtype, pd.CategoricalDtype) and out.seg_id.astype(str).tolist() == ["D>E", "A>B", "B>C"]
+
+
+def test_fetch_falls_back_to_monthly_release(tmp_path, monkeypatch):
+    """Lodz (and other cities later) moved to monthly releases: the daily URL 404s, the monthly one serves the file."""
+    import io
+    import urllib.error
+    from ti.paths import fx
+    urls = fx.candidate_urls("lodz", "2026-11-05", "tidy")
+    assert urls[1].endswith("/lodz-realized-2026-11/lodz_tidy_2026-11-05.csv.gz")
+
+    def fake_urlopen(url, timeout=None):
+        if url == urls[0]:
+            raise urllib.error.HTTPError(url, 404, "nf", {}, None)
+        return io.BytesIO(b"data")
+    monkeypatch.setattr(fx.urllib.request, "urlopen", fake_urlopen)
+    dest = tmp_path / "t.csv.gz"
+    assert fx.fetch(urls, dest) == "ok" and dest.read_bytes() == b"data"

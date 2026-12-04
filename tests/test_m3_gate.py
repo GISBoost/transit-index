@@ -91,7 +91,7 @@ def test_trip_criterion_catches_healthy_looking_but_wrong_day():
     assert days[-1]["reason"] == "low_trip_count"
 
 
-def test_speed_outlier_beyond_k_mad():
+def test_speed_outlier_beyond_max_deviation():
     an = CFG["anomaly"]
     base = [18.0, 18.2, 17.8, 18.1, 17.9, 18.0, 18.2]
     days = _days(base + [27.3])  # the Poznań 10.09 shape: 27.3 against ~19.5
@@ -99,7 +99,7 @@ def test_speed_outlier_beyond_k_mad():
     assert days[-1]["reason"] == "speed_outlier" and stats["speed_mad"] > 0
     assert all(d["valid"] for d in days[:-1])
     med, mad = stats["speed_median"], stats["speed_mad"]
-    inside = _days(base + [med + an["mad_k"] * an["mad_scale"] * mad * 0.99])
+    inside = _days(base + [med * (1 + an["speed_max_dev_share"] * 0.99)])
     gate.flag_anomalies(inside)
     assert all(d["valid"] for d in inside)
 
@@ -109,7 +109,7 @@ def test_speed_criterion_skipped_without_daily_speeds_or_few_days():
     for d in days:
         d["speed_kmh"] = None
     assert any("speed_outlier" in s for s in gate.flag_anomalies(days)["skipped"])
-    few = _days([18.0, 30.0, 18.0][: CFG["anomaly"]["min_days_for_mad"] - 1])
+    few = _days([18.0, 30.0, 18.0][: CFG["anomaly"]["min_days_for_median"] - 1])
     gate.flag_anomalies(few)
     assert all(d["valid"] for d in few)
 
@@ -353,3 +353,31 @@ def test_real_l1_and_ingest_log_pass_schemas():
     edition.validate(man, "edition_manifest")
     # a city with fewer valid days than city_gate.limited.min_valid_days can never be ranked
     assert all(r["status"] == "excluded" for r in res.values() if len(r["valid_dates"]) < CFG["city_gate"]["limited"]["min_valid_days"])
+
+
+def test_daystats_run_streams_days_without_changing_results(tmp_path, monkeypatch):
+    """`run` reads one day at a time (OOM fix); the table must equal `compute` on all days at once,
+    including W3, whose reference speed pools the whole window."""
+    import ti.aggregate as aggregate
+    import ti.metrics as metrics_mod
+    l0 = _l0(n_days=5, seed=3)
+    obs = tmp_path / "obs" / "t"
+    obs.mkdir(parents=True)
+    # the last rows of each service_date sit in the next day's file (trips past midnight, as in real L0)
+    dates = sorted(l0.service_date.unique())
+    file_of = l0.service_date.copy()
+    for d, nxt in zip(dates, dates[1:]):
+        file_of[l0.index[l0.service_date == d][-7:]] = nxt
+    for date in dates:
+        l0[file_of == date].to_parquet(obs / f"{date}.parquet", index=False)
+    monkeypatch.setattr(daystats, "DATA", tmp_path)
+    monkeypatch.setattr(daystats, "holidays", lambda city: frozenset())
+    monkeypatch.setattr(daystats, "school_breaks", lambda city: frozenset())
+    monkeypatch.setattr(metrics_mod, "service_offer_day", lambda *a: None)
+    daystats.run("t", "2026-09-01", "2026-09-30", "e")
+    got = pd.read_parquet(daystats.day_stats_path("t", "e"))
+    full = aggregate.apply_config_bands(l0)
+    cov = {d: daystats.band_coverage(g) for d, g in full.groupby("service_date")}
+    want = daystats.compute(full, cov)
+    assert len(want[want.kind == "w3"]) > 0
+    pd.testing.assert_frame_equal(got.reset_index(drop=True), want.reset_index(drop=True), check_exact=False, rtol=1e-9)

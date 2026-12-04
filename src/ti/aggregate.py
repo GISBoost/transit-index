@@ -39,7 +39,13 @@ def apply_config_bands(l0: pd.DataFrame) -> pd.DataFrame:
     return l0.assign(band=band.astype("category"))
 
 
-def reference_day_l0(city: str, from_date: str, to_date: str) -> pd.DataFrame:
+# The L0 columns `run` needs; reading only these (and filtering each day before the concat) keeps a
+# whole window of a big city inside a GitHub runner (docs/progress.md, 2026-10-06 OOM).
+L1_COLUMNS = ["service_date", "day_type", "in_area", "mode", "route_short_name", "trip_id", "seg_id", "from_stop_id",
+              "stop_id", "hour", "seg_dist_m", "seg_time_s", "sched_pass_time_s"]
+
+
+def reference_day_l0(city: str, from_date: str, to_date: str, columns: list[str] | None = None) -> pd.DataFrame:
     """Concatenated L0 for `city` in [from_date, to_date], filtered to the reference day
     (WEEKDAY minus public holidays), to W0 (`in_area`), and to bus/tram (docs/03 §1: metro and
     rail are out of the index in every dimension, not just W1 - milestone-reviewer M2 found
@@ -53,12 +59,29 @@ def reference_day_l0(city: str, from_date: str, to_date: str) -> pd.DataFrame:
         date = f.stem
         if not (from_date <= date <= to_date) or date in holi:
             continue
-        frames.append(apply_config_bands(pd.read_parquet(f)))
+        d = apply_config_bands(pd.read_parquet(f, columns=columns))
+        d = d[(d.day_type == "WEEKDAY") & d.in_area & d["mode"].isin(("bus", "tram"))]
+        if len(d):  # an empty day has no `band` column (apply_config_bands skips it): Turin
+            frames.append(d)
     if not frames:
         return pd.DataFrame()
-    d = pd.concat(frames, ignore_index=True)
-    d = d[(d.day_type == "WEEKDAY") & d.in_area & d["mode"].isin(("bus", "tram"))]
-    return _tag_ok(d)
+    return _tag_ok(concat_categorical(frames))
+
+
+def concat_categorical(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """pd.concat that keeps categorical columns categorical. Each L0 day has its own categories, and a
+    plain concat turns them into Python strings: several times the memory, which got Warszawa, Rome
+    and Prague OOM-killed on a 65-day window (docs/progress.md)."""
+    is_cat = lambda f, c: isinstance(f[c].dtype, pd.CategoricalDtype)  # noqa: E731
+    cat_cols = [c for c in frames[0].columns if any(is_cat(f, c) for f in frames)]
+    for c in cat_cols:
+        # a day can carry a plain column where the others are categorical (Turin, e.g. all-null)
+        frames = [f if is_cat(f, c) else f.assign(**{c: f[c].astype("category")}) for f in frames]
+        cats = frames[0][c].cat.categories
+        for f in frames[1:]:
+            cats = cats.union(f[c].cat.categories)
+        frames = [f.assign(**{c: f[c].cat.set_categories(cats)}) for f in frames]
+    return pd.concat(frames, ignore_index=True)
 
 
 def expand_bands(l0: pd.DataFrame) -> pd.DataFrame:
@@ -134,7 +157,7 @@ def build_segments_dim(l0: pd.DataFrame) -> pd.DataFrame:
 
 
 def run(city: str, from_date: str, to_date: str, edition: str) -> tuple[Path, Path]:
-    l0 = reference_day_l0(city, from_date, to_date)
+    l0 = reference_day_l0(city, from_date, to_date, L1_COLUMNS)
     stats = build_segment_stats(l0)
     dim = build_segments_dim(l0)
     out = DATA / "editions" / edition / city

@@ -43,7 +43,9 @@ def build_one(city: str, date: str, keep_raw: bool = False) -> dict:
 
         return {"city": city, "date": date, "status": "cached", "rows_ok": pq.ParquetFile(dest).metadata.num_rows}
 
-    static_url, tidy_url = fx.url_for(city, date, "static"), fx.url_for(city, date, "tidy")
+    # daily release first, then the monthly one (<city>-realized-YYYY-MM): Lodz moved to monthly
+    # releases on 2026-10-06 and was counted as missing from then on (docs/progress.md)
+    static_url, tidy_url = fx.candidate_urls(city, date, "static"), fx.candidate_urls(city, date, "tidy")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         static_tmp = tmp / "static.zip"
@@ -63,7 +65,7 @@ def build_one(city: str, date: str, keep_raw: bool = False) -> dict:
             return {"city": city, "date": date, "status": "schema_mismatch", "static_sha256": static_sha}
 
         tidy_sha = fx.sha256(tidy_tmp)
-        last_modified = _last_modified(tidy_url)
+        last_modified = next((m for u in tidy_url if (m := _last_modified(u))), None)
         l0, day_report = obs.build_l0(tidy_tmp, mode_of, inside)
 
         if keep_raw:

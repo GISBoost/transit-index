@@ -31,6 +31,9 @@ peak_penalty: {ref_bands: [midday, evening], min_obs_per_segment: 10}
 # W10 punctuality (thresholds from transit_charts C11). Confirmed by T15 (M2): rho >= 0.95 for
 # rankings built with late_s in {120, 300} vs the 180 baseline, so the exact threshold doesn't matter.
 punctuality: {on_time_s: [-60, 180], late_s: 600, exclude_first_stop: true}
+# ADR-0008 (2026-12-04): W10 counts only infrequent service (sched_headway_s > this value, or no
+# scheduled headway); frequent service belongs to W11. Not read by the code yet (implementation: plan in docs/07).
+punctuality_scope: {min_sched_headway_s: 600}
 
 # W11 regularity (EWT). frequent_headway_s confirmed by T16 (M2): rho >= 0.96 vs 480s/720s
 # variants and vs the median-of-cells aggregation variant, so 600s + pooled Sigma-Sigma stand.
@@ -42,6 +45,20 @@ regularity: {frequent_headway_s: 600, min_headways_per_cell: null}
 # tram (rho = -0.16) - median stays the published number, tram ranking flagged as method-uncertain.
 # See docs/adr/0006-w10-w11-w12-final-definitions.md.
 service: {band: midday, min_stop_departures: 1}
+# ADR-0008 (2026-12-04): W12 published value = share of residents within radius_m (straight line) of a
+# stop with >= min_departures_per_h scheduled departures/h in `band` (both directions, same-day static).
+# Population grid source: to confirm at implementation (proposal: GHSL GHS-POP 100 m; a 1 km grid is too coarse for 400 m). Not read yet.
+service_coverage: {band: midday, radius_m: 400, min_departures_per_h: 6}
+
+# ADR-0008 (2026-12-04): W7 predictability (new 6th dimension, status: proposal until the FA-18
+# damping test passes). Value = length-weighted median over segment x band of P85(T)/P50(T).
+predictability: {upper_q: 0.85, min_obs_per_segment: 10, min_length_m: 100}
+
+# ADR-0008: W1 shown next to stop-spacing classes (segment length, m) - informational, no adjustment model.
+stop_spacing_classes_m: [300, 500]
+
+# docs/03 §4.6 "tydzien jak plan lekcji" (weekday x hour grid). A cell with fewer valid days is hatched.
+week_grid: {min_days_per_cell: 5}
 
 top_segments: {min_length_m: 100}
 
@@ -56,6 +73,7 @@ day_gate:
   min_plausible_service_date: 0.90
   min_band_recorded_share: 0.90
   anomaly_min_trip_ratio: 0.70
+  min_active_static_trips: 1       # ADR-0008: static saved for day D must have >= 1 trip active on D (Poznan); not read yet
 
 city_gate:                           # pilot thresholds; the annual edition needs different ones
   ranked:   {min_valid_days: 40, min_network_coverage: 0.60}
@@ -64,12 +82,12 @@ city_gate:                           # pilot thresholds; the annual edition need
 mode_min: {routes: 3, segments: 50}
 
 # M3 (docs/03 §7, §6). Anomalous-day detection is independent of config/calendars (school breaks are
-# deliberately empty there). mad_scale 1.0 = the literal "3 MAD" of the spec (raw MAD, ~2 sigma for
-# normal data); 1.4826 would make it ~3 sigma. Owner decision pending, see docs/progress.md (M3).
+# deliberately empty there). speed_outlier: a day whose city speed deviates from the median of the
+# surviving days by more than speed_max_dev_share is dropped (owner decision 2026-10-06; the earlier
+# 3-MAD rule gave +-0.8% on Lodz and dropped three consecutive ordinary days, docs/progress.md).
 anomaly:
-  mad_k: 3.0
-  mad_scale: 1.0
-  min_days_for_mad: 5                # fewer surviving days: MAD criterion is skipped, not applied
+  speed_max_dev_share: 0.10
+  min_days_for_median: 5             # fewer surviving days: the speed criterion is skipped, not applied
 
 # docs/03 §6 [PROPOSAL]: bootstrap over days, 200 draws, 90% interval; cities whose intervals
 # overlap in a ranking are marked indistinguishable.

@@ -41,6 +41,12 @@ COLS = ["dist_m", "time_s", "n", "pu_n", "pu_early", "pu_on", "pu_late", "pu_vla
 KEYS = ["date", "mode", "kind", "key"]
 
 
+# Only these L0 columns are read: a full-width load of a big city (Warszawa, Rzym) peaked at the
+# 16 GB of a GitHub runner and got OOM-killed (docs/progress.md, 2026-10-06).
+USED_COLUMNS = ["service_date", "day_type", "in_area", "mode", "route_short_name", "seg_id", "hour", "seg_dist_m", "seg_time_s",
+                "delay_s", "is_first_stop", "headway_s", "sched_headway_s", "headway_spans_outage"]
+
+
 def day_stats_path(city: str, edition: str):
     return DATA / "editions" / edition / city / "day_stats.parquet"
 
@@ -76,21 +82,40 @@ def _component_frame(rows: pd.DataFrame, group_cols: list[str]) -> pd.DataFrame:
     return work.groupby(group_cols, observed=True, sort=True).sum().reset_index()
 
 
-def w3_pairs(sub: pd.DataFrame, band: str) -> pd.DataFrame:
+PEAK_BANDS = ("am_peak", "pm_peak")
+
+
+def w3_ref_sums(sub: pd.DataFrame) -> pd.DataFrame:
+    """Per segment (str seg_id): reference-band sums Lr, Tr, nr and the row count in each peak band.
+    All additive over days, so `run` can read one day at a time and still pool the reference over
+    the whole window (summing these frames == computing them on the concatenated days)."""
+    pk = metrics_cfg()["peak_penalty"]
+    u = _usable(sub)
+    band = u.band.astype(str)
+    isref = band.isin(pk["ref_bands"])
+    t = pd.DataFrame({
+        "seg_id": u.seg_id.astype(str),
+        "Lr": u.seg_dist_m.astype(float).where(isref, 0.0), "Tr": u.seg_time_s.astype(float).where(isref, 0.0),
+        "nr": isref.astype(int), **{f"n_{b}": (band == b).astype(int) for b in PEAK_BANDS},
+    })
+    return t.groupby("seg_id").sum()
+
+
+def w3_pairs(sub: pd.DataFrame, band: str, state: pd.DataFrame | None = None) -> pd.DataFrame:
     """Per-date (w3_t_s, w3_exp_s, n) for `band`, reference speed per segment from the pooled
-    reference bands (same definition and thresholds as `mr.peak_penalty_pct`)."""
+    reference bands (same definition and thresholds as `mr.peak_penalty_pct`). `state`
+    (`w3_ref_sums` over the whole window) replaces the pooling over `sub` when `sub` is one day."""
     pk = metrics_cfg()["peak_penalty"]
     min_n = pk["min_obs_per_segment"]
     u = _usable(sub)
     target = u[u.band.astype(str) == band]
     if target.empty:
         return pd.DataFrame(columns=["service_date", "w3_t_s", "w3_exp_s", "n"])
-    ref = u[u.band.astype(str).isin(pk["ref_bands"])].groupby("seg_id", observed=True).agg(
-        Lr=("seg_dist_m", "sum"), Tr=("seg_time_s", "sum"), nr=("seg_time_s", "size"))
-    ref = ref[ref.nr >= min_n]
-    ref["vref"] = ref.Lr.astype(float) / ref.Tr.astype(float)
-    p = target.merge(ref[["vref"]], left_on="seg_id", right_index=True)
-    p = p[p.groupby("seg_id", observed=True).seg_time_s.transform("size") >= min_n]
+    if state is None:
+        state = w3_ref_sums(sub)
+    ref = state[(state.nr >= min_n) & (state[f"n_{band}"] >= min_n)]
+    vref = (ref.Lr / ref.Tr).rename("vref")
+    p = target.assign(seg_id=target.seg_id.astype(str)).merge(vref, left_on="seg_id", right_index=True)
     if p.empty:
         return pd.DataFrame(columns=["service_date", "w3_t_s", "w3_exp_s", "n"])
     p = p.assign(service_date=p.service_date.astype(str), exp=p.seg_dist_m.astype(float) / p.vref)
@@ -116,8 +141,10 @@ def band_coverage(l0_raw_day: pd.DataFrame) -> dict[str, float]:
 
 
 def compute(l0: pd.DataFrame, coverage_by_date: dict[str, dict[str, float]] | None = None,
-            w12_by_date: dict[str, dict[str, tuple[float, int]]] | None = None) -> pd.DataFrame:
-    """`l0`: reference-day L0 of one city (WEEKDAY, in_area, bus/tram). Returns the long table."""
+            w12_by_date: dict[str, dict[str, tuple[float, int]]] | None = None,
+            w3_state: dict[str, pd.DataFrame] | None = None) -> pd.DataFrame:
+    """`l0`: reference-day L0 of one city (WEEKDAY, in_area, bus/tram). Returns the long table.
+    `w3_state` ({mode group: `w3_ref_sums` over the window}) is given when `l0` is a single day."""
     cfg = metrics_cfg()
     parts: list[pd.DataFrame] = []
     if l0.empty:
@@ -148,8 +175,8 @@ def compute(l0: pd.DataFrame, coverage_by_date: dict[str, dict[str, float]] | No
                 ln = _component_frame(allday, ["service_date", "route_short_name"]).rename(columns={"service_date": "date", "route_short_name": "key"})
                 parts.append(ln.assign(mode=mode, kind="line"))
 
-        for pb in ("am_peak", "pm_peak"):
-            w3 = w3_pairs(sub, pb)
+        for pb in PEAK_BANDS:
+            w3 = w3_pairs(sub, pb, None if w3_state is None else w3_state[mode])
             if len(w3):
                 parts.append(w3.rename(columns={"service_date": "date"}).assign(mode=mode, kind="w3", key=pb))
 
@@ -206,25 +233,42 @@ def run(city: str, from_date: str, to_date: str, edition: str, valid_only: bool 
     only = valid_dates_from_gate(city, edition) if valid_only else None
     if valid_only and only is None:
         raise SystemExit("--valid-only: run `ti gate` first (reports/m3/gate_days_<edition>.json missing)")
-    frames, cov, dates = [], {}, []
+    def load_day(f):
+        return aggregate.apply_config_bands(pd.read_parquet(f, columns=USED_COLUMNS))
+
+    def reference_rows(raw):
+        return raw[(raw.day_type.astype(str) == "WEEKDAY") & raw.in_area & raw["mode"].astype(str).isin(("bus", "tram"))]
+
+    # Two passes, one day in memory at a time: a whole window of a big city does not fit a runner
+    # (docs/progress.md, 2026-10-06). Pass 1 pools the W3 reference sums, pass 2 computes each day.
+    files, cov, sums = [], {}, {m: [] for m in MODE_GROUPS}
     for f in sorted(obs_dir.glob("*.parquet")) if obs_dir.exists() else []:
         date = f.stem
         if not (from_date <= date <= to_date) or date in holi or date in brk:
             continue
-        raw = aggregate.apply_config_bands(pd.read_parquet(f))
+        raw = load_day(f)
         if raw.empty or not (raw.day_type.astype(str) == "WEEKDAY").any():
             continue
         cov[date] = band_coverage(raw)
         if only is not None and date not in only:
             continue
-        ref = raw[(raw.day_type.astype(str) == "WEEKDAY") & raw.in_area & raw["mode"].astype(str).isin(("bus", "tram"))]
+        ref = reference_rows(raw)
         if len(ref):
-            frames.append(ref)
-            dates.append(date)
-    l0 = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+            files.append(f)
+            for mode, modes in MODE_GROUPS.items():
+                sub = ref[ref["mode"].astype(str).isin(modes)]
+                if len(sub):
+                    sums[mode].append(w3_ref_sums(sub))
+    state = {m: pd.concat(s).groupby(level=0).sum() for m, s in sums.items() if s}
+    per_file = [compute(reference_rows(load_day(f)), w3_state=state) for f in files]
+    # A day's file can hold a few rows of a neighbouring service_date (trips past midnight); every
+    # per-file column is a sum, so adding rows with the same key equals grouping the pooled days.
+    days = (pd.concat(per_file, ignore_index=True).groupby(KEYS, sort=False).sum(min_count=1).reset_index()
+            if per_file else pd.DataFrame(columns=KEYS + COLS))
     inside: dict = {}
-    w12 = {d: r for d in dates if (r := metrics_mod.service_offer_day(city, d, inside)) is not None}
-    table = compute(l0, cov, w12)
+    w12 = {f.stem: r for f in files if (r := metrics_mod.service_offer_day(city, f.stem, inside)) is not None}
+    table = pd.concat([days, compute(pd.DataFrame(), cov, w12)], ignore_index=True)
+    table = table[KEYS + COLS].sort_values(KEYS, kind="stable").reset_index(drop=True)
     out = day_stats_path(city, edition)
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out, index=False)

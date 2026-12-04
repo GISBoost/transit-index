@@ -6,7 +6,9 @@ Pracuj **po jednym kamieniu milowym na sesję**. Każdy kończy się przeglądem
 
 Wygląd i układ stron: Claude Design, zaimportowany do `design/` (nadrzędny, poza zakresem kamieni). Kontrakt techniczny: `docs/06` §2, rozbieżności docs ↔ design: `docs/06` §9.
 
-**Model jakości** (`docs/03` §1): pięć wymiarów (prędkość W1, obciążenie szczytu W3, punktualność W10, regularność W11, oferta W12), bez wskaźnika złożonego. Każdy kamień, który liczy lub pokazuje metryki, dotyczy wszystkich wymiarów, nie tylko prędkości.
+**Model jakości** (`docs/03` §1, ADR-0008): sześć wymiarów (prędkość W1, obciążenie szczytu W3, punktualność W10, regularność W11, oferta W12, przewidywalność W7 jako propozycja), bez wskaźnika złożonego.
+
+**Stan (2026-12-04):** M0–M4 wykonane (M4 warunkowo: test Firefox/Safari otwarty). Bramka na prawdziwym oknie policzona (14 `ranked`, `docs/progress.md`). Następny: **M3b** (korekty wymiarów z ADR-0008), równolegle design w Claude Design (`docs/prompts/2026-12-04-claude-design.md`), potem M5. Każdy kamień, który liczy lub pokazuje metryki, dotyczy wszystkich wymiarów, nie tylko prędkości.
 
 ---
 
@@ -73,11 +75,35 @@ Jesteś agentem M3. Przeczytaj CLAUDE.md, docs/03 (sekcje 6-7), docs/05 i schema
 
 ---
 
+## M3b · Korekty wymiarów (ADR-0008)
+
+**Cel:** wprowadzić do kodu decyzje z ADR-0008 i przeliczyć edycję na zamkniętym oknie 2026-09-01…12-18.
+**Wejście:** ADR-0008, `docs/03` §3–§4.7 i §7, `config/metrics.yaml` (klucze z komentarzem „not read yet”).
+**Wyjście:**
+1. bramka dnia `static_not_valid` (statyka bez kursów aktywnych w D), z testem na statykach Poznania (14.10, 29.10, 5.11, 9.11, 26.11);
+2. W10 tylko dla obsługi rzadkiej; korelacja rang z poprzednią wersją i liczba miast `limited` w wymiarze;
+3. W3a (pojazdogodziny stracone, równoważnik floty) w `summary.json`;
+4. W1 w klasach rozstawu przystanków (informacja);
+5. W12 jako udział mieszkańców (siatka ludności: wybór źródła, licencja w `docs/licenses.md`, pobranie dla 16 wielokątów), stara mediana jako informacja;
+6. W7 i test tłumienia FA-18 (`scripts/verify_family_a/`); wynik i decyzja (ranking albo informacja) dopisane do ADR-0008;
+7. `kind: w3_hour` w `ti daystats` (dzień × godzina) i `week.json` per miasto dla siatki tygodnia (`docs/03` §4.6);
+8. przyrost opóźnienia na km per linia i najwolniejsze ulice (`docs/03` §4.7); dopasowanie odcinków do nazw ulic OSM;
+9. schematy (`schemas/`) rozszerzone addytywnie, przykłady z `placeholder: true`;
+10. `ti metrics` i `ti geometry` w workflow edycji, pełny przebieg 16 miast po 18.12, `method_version: ti-1.0`.
+**Kryteria akceptacji:** testy dla każdego punktu; `golden_values.json` bez zmian (W1); Nikozja `excluded` z powodem `feed_defect`; wyniki W10/W12 opisane w `docs/progress.md` z porównaniem do M2; bez wskaźnika złożonego.
+
+```text
+Jesteś agentem M3b. Przeczytaj CLAUDE.md, docs/adr/0008-dimension-corrections.md, docs/03 (sekcje 3, 4, 7) i config/metrics.yaml. Zaimplementuj punkty 1-10 z M3b w docs/07 po kolei, każdy z testem; zacznij od bramki static_not_valid i W10. Progi tylko z config. Przed pobraniem siatki ludności zapytaj Michała o źródło i licencję. Pełny przebieg tylko na GitHub Actions. Na koniec uruchom milestone-reviewer.
+```
+
+---
+
 ## M4 · Geometria i kafle
 
 **Cel:** warstwa mapy: odcinki z geometrią, kafle PMTiles i podkład.
 **Wejście:** `docs/04` §4, `docs/06` §4, `schemas/segment_feature.schema.json`.
 **Wyjście:** `ti tiles`; geometria z polilinii cięta po `shape_dist_m` (skumulowana odległość haversine, `docs/09` F8); `segments.pmtiles` i `segments.geojson.gz` dla miast pilotażu; własny podkład PMTiles; strona testowa MapLibre wdrożona na Pages; **wynik testu zakresów bajtów** w Chrome, Firefox i Safari (jeśli dostępny); ADR z hostingiem i planem B.
+**Uzupełnienie po ADR-0008:** pola godzinowe `v_h06…v_h21` (albo osobne kafle godzinowe) dla animacji godzina po godzinie (`docs/03` §4.7); decyzja o rozmiarze w budżecie `docs/06` §5.
 **Kryteria akceptacji:** żaden odcinek ≥ 200 m nie znika przy z14+; właściwości zgodne ze schematem; `geometry_quality` ustawione; łączny rozmiar w budżecie (`docs/06` §5).
 
 ```text
@@ -90,7 +116,8 @@ Jesteś agentem M4. Przeczytaj CLAUDE.md, docs/04 (sekcja 4), docs/06 (sekcje 1 
 
 **Cel:** działająca strona ze wszystkimi trasami i danymi z M3/M4, z eksportem z Claude Design.
 **Wejście:** `docs/06`, zaimportowany design w `design/` (bez kopiowania do `site/`).
-**Wyjście:** Astro, trasy z `docs/06` §3, prerender, mapa z filtrami i widokiem tabelarycznym, przełącznik PL/EN, workflow Actions do Pages, testy kontraktu z designem (`docs/06` §2).
+**Wyjście (uzupełnione po ADR-0008):** strona miasta z siatką „tydzień jak plan lekcji” (`week.json`), W3a, najwolniejszymi ulicami, odcinkami „szybciej pieszo/rowerem”, przyrostem opóźnienia per linia i animacją godzinową; sześć wymiarów w przełączniku rankingu (W7 zgodnie z wynikiem testu); zdanie o niezależności od pracodawców. **Kolejność publikacji (propozycja):** najpierw metodyka, mapy i strony miast bez rankingu, ranking po przeglądzie operatorów (M7).
+Astro, trasy z `docs/06` §3, prerender, mapa z filtrami i widokiem tabelarycznym, przełącznik PL/EN, workflow Actions do Pages, testy kontraktu z designem (`docs/06` §2).
 **Kryteria akceptacji:** build w Actions bez ręcznych kroków; klasy prędkości w tokenach zgodne z `config/metrics.yaml`; brak literalnych kolorów poza tokenami; przykłady z `placeholder: true` blokują deploy; polskie znaki poprawne w każdym foncie stosu; testy mobilne (360x740, 390x844) zaliczone; zmierzony budżet JS z propozycją limitu; komponenty z `design/` jako wyspy React (decyzja autora 2026-09-30).
 
 ```text
