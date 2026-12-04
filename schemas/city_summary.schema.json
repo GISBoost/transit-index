@@ -364,6 +364,72 @@
               "maximum": 1
             }
           }
+        },
+        "peak_cost": {
+          "type": "object",
+          "description": "W3a (ADR-0008): pojazdogodziny stracone na dzień roboczy i równoważnik floty; informacja, bez rankingu, dolne oszacowanie",
+          "propertyNames": {
+            "enum": [
+              "am_peak",
+              "pm_peak"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "vehicle_hours_lost_per_day",
+              "fleet_equivalent",
+              "n_obs",
+              "n_days"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "vehicle_hours_lost_per_day": {
+                "type": "number"
+              },
+              "fleet_equivalent": {
+                "type": "number"
+              },
+              "n_obs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "n_days": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "speed_by_stop_spacing": {
+          "type": "object",
+          "description": "W1 w klasach długości odcinka (ADR-0008), informacja",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "speed_kmh",
+              "n_obs",
+              "share_of_km"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "speed_kmh": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "n_obs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "share_of_km": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
         }
       }
     }

@@ -7,7 +7,7 @@ carry (`service_date_plausible_share`, `band_hour_coverage`; `reports/m0/stats.j
 threshold comes from `config/metrics.yaml`; nothing numeric lives here.
 
 Day reasons (first failing criterion wins, in this order): `holiday`, `school_break`, `no_tidy`,
-`no_static`, `no_gate_stats`, `low_crossing_rate`, `low_ok_share`, `implausible_service_date`,
+`no_static`, `static_not_valid`, `no_gate_stats`, `low_crossing_rate`, `low_ok_share`, `implausible_service_date`,
 `recording_gap`, then the anomaly criteria `low_trip_count` and `speed_outlier`.
 """
 from __future__ import annotations
@@ -84,6 +84,7 @@ def day_record(city: str, date: str, ingest: dict, m0: dict, daystats_day: dict 
         "speed_kmh": (daystats_day or {}).get("speed_kmh"),
         "epoch": i.get("epoch"), "easy_otp_commit": i.get("easy_otp_commit"),
         "tidy_sha256": i.get("tidy_sha256") or m.get("tidy_sha256"), "static_sha256": i.get("static_sha256"),
+        "static_active_trips": i.get("static_active_trips"),
         "tidy_last_modified": i.get("tidy_last_modified"),
     }
 
@@ -100,6 +101,9 @@ def first_failure(city: str, rec: dict, cfg: dict | None = None) -> tuple[str, s
         return "no_tidy", ""
     if rec["ingest_status"] == "missing_static":
         return "no_static", ""
+    sat = rec.get("static_active_trips")  # None for ingest records older than ADR-0008: not checked
+    if sat is not None and sat < g["min_active_static_trips"]:
+        return "static_not_valid", f"statyka dnia ma {sat} kursów aktywnych w {d}"
     if rec["ingest_status"] is None and rec["crossing_rate"] is None:
         return "no_tidy", "brak wpisu w logu ingestu"
     if rec["crossing_rate"] is None or rec["ok_share"] is None or rec["band_coverage"] is None:

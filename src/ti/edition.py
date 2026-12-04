@@ -1,5 +1,5 @@
 """Edition outputs of `ti gate` (docs/03 §6, docs/04 §2 L2/L3, docs/05 §3):
-`ranking.json`, `<city>/summary.json`, `<city>/hourly.json`, `<city>/lines.csv`, `quality.json`,
+`ranking.json`, `<city>/summary.json`, `<city>/hourly.json`, `<city>/week.json`, `<city>/lines.csv`, `quality.json`,
 `manifest.json`, all under `data/editions/<edition>/` and validated against `schemas/`.
 
 City values are ratios of sums over the *valid* days (`ti.gate`), taken from `day_stats`
@@ -223,6 +223,8 @@ def build_summary(c: dict, edition: str, method_version: str) -> dict:
             for band, key in (("am_peak", "peak_penalty_am_pct"), ("pm_peak", "peak_penalty_pm_pct")):
                 v = dimension_value(ds, c["valid_dates"], city, "peak_penalty", mode, band)
                 m[key] = None if v is None else round(v["value"], 2)
+            m["peak_cost"] = peak_cost(ds, c["valid_dates"], mode)
+            m["speed_by_stop_spacing"] = speed_by_spacing(ds, c["valid_dates"], mode)
             v = dimension_value(ds, c["valid_dates"], city, "regularity", mode, "all_day")
             m["ewt_min"] = None if v is None else round(v["value"], 3)
             if mode != "street":
@@ -249,6 +251,52 @@ def build_summary(c: dict, edition: str, method_version: str) -> dict:
                  "share_of_obs_in_area": float(np.median([d["share_of_obs_in_area"] for d in gs if d["share_of_obs_in_area"] is not None])) if any(d["share_of_obs_in_area"] is not None for d in gs) else None,
                  "n_stops_in_area": None},
     }
+
+
+def peak_cost(ds: pd.DataFrame, dates: list[str], mode: str) -> dict:
+    """W3a (ADR-0008 #2), informational: vehicle-hours lost per weekday on the W3-paired segments,
+    sum(T - L/v_ref) / days, and the fleet equivalent = that / band length in hours. Only reconstructed
+    trips count, so both are lower bounds that grow with network size (never ranked)."""
+    bands = metrics_cfg()["bands"]
+    out = {}
+    for band in ("am_peak", "pm_peak"):
+        comp = _cell(ds, dates, mode, "w3", band, _W3)
+        days = int((comp[:, 2] > 0).sum())
+        if not days:
+            continue
+        vh = float((comp[:, 0].sum() - comp[:, 1].sum()) / 3600.0 / days)
+        out[band] = {"vehicle_hours_lost_per_day": round(vh, 1), "fleet_equivalent": round(vh / len(bands[band]), 1),
+                     "n_obs": int(comp[:, 2].sum()), "n_days": days}
+    return out
+
+
+def speed_by_spacing(ds: pd.DataFrame, dates: list[str], mode: str) -> dict:
+    """W1 by stop-spacing class (segment length, ADR-0008 #1), informational, no adjustment."""
+    labels = daystats.spacing_labels(metrics_cfg()["stop_spacing_classes_m"])
+    tot = {k: _cell(ds, dates, mode, "spacing", k, _SPEED).sum(axis=0) for k in labels}
+    km = sum(t[0] for t in tot.values())
+    return {k: {"speed_kmh": round(float(t[0] / t[1] * 3.6), 2) if t[1] > 0 else None, "n_obs": int(t[2]),
+                "share_of_km": round(float(t[0] / km), 3) if km > 0 else 0.0} for k, t in tot.items()}
+
+
+def build_week(c: dict, edition: str, method_version: str) -> dict:
+    """Week grid (docs/03 §4.6): weekday x hour, W3-paired % against the city's own off-peak reference."""
+    min_days = metrics_cfg()["week_grid"]["min_days_per_cell"]
+    ds, modes = c["ds"], {}
+    if ds is not None and c["valid_dates"]:
+        for mode in ("street", "bus", "tram"):
+            if c["l1"] and not c["l1"][mode]["passes_mode_min"]:
+                continue
+            sub = ds[(ds["mode"] == mode) & (ds.kind == "w3_hour") & ds.date.isin(c["valid_dates"])]
+            if sub.empty:
+                continue
+            sub = sub.assign(dow=pd.to_datetime(sub.date).dt.dayofweek)
+            g = sub.groupby(["dow", "key"]).agg(t=("w3_t_s", "sum"), e=("w3_exp_s", "sum"), n=("n", "sum"), d=("date", "nunique"))
+            modes[mode] = [{"weekday": int(dow), "hour": int(key[1:]), "pct": round(float((r.t / r.e - 1) * 100), 1) if r.e > 0 else None,
+                            "n_obs": int(r.n), "n_days": int(r.d), "status": "ok" if r.d >= min_days else "thin"}
+                           for (dow, key), r in g.iterrows() if dow < 5]
+    return {"city": c["city"], "edition": edition, "method_version": method_version, "day_type": DAY_TYPE, "unit": "%",
+            "min_days_per_cell": min_days, "modes": modes}
 
 
 def _area_source(city: str) -> str:
@@ -454,6 +502,7 @@ def run(edition: str, start: str, end: str, now: str | None = None) -> dict:
     for city, c in results.items():
         _write_json(out / city / "summary.json", build_summary(c, edition, mv), "city_summary")
         _write_json(out / city / "hourly.json", build_hourly(c, edition, mv), "hourly")
+        _write_json(out / city / "week.json", build_week(c, edition, mv), "week")
         with (out / city / "lines.csv").open("w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(LINES_HEADER)

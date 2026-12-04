@@ -76,7 +76,8 @@ def _mode_metrics(l0_mode: pd.DataFrame, mode_name: str) -> dict:
             "w6_vs_schedule_pct": round((w1["v_kmh"] / w6_sched["v_kmh"] - 1.0) * 100.0, 2) if w1["v_kmh"] and w6_sched["v_kmh"] else None,
         }
         p10 = CFG["punctuality"]
-        band_out["w10_punctuality"] = mr.punctuality_shares(sub, tuple(p10["on_time_s"]), p10["late_s"], p10["exclude_first_stop"])
+        band_out["w10_punctuality"] = mr.punctuality_shares(sub, tuple(p10["on_time_s"]), p10["late_s"], p10["exclude_first_stop"],
+                                                             CFG["punctuality_scope"]["min_sched_headway_s"])
         reg = CFG["regularity"]
         ewt, n_ewt = mr.ewt_minutes(sub, reg["frequent_headway_s"])
         band_out["w11_ewt_min"] = round(ewt, 3) if ewt == ewt else None  # NaN check

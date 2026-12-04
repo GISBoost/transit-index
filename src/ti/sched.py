@@ -35,6 +35,20 @@ def active_service_ids(calendar: pd.DataFrame, calendar_dates: pd.DataFrame, dat
     return active
 
 
+def _calendars(d) -> tuple[pd.DataFrame, pd.DataFrame]:
+    cal = pd.read_parquet(d / "calendar.parquet") if (d / "calendar.parquet").exists() else pd.DataFrame(columns=["service_id", *_WEEKDAY_COLS, "start_date", "end_date"])
+    cd = pd.read_parquet(d / "calendar_dates.parquet") if (d / "calendar_dates.parquet").exists() else pd.DataFrame(columns=["service_id", "date", "exception_type"])
+    return cal, cd
+
+
+def active_trip_count(sha: str, date: str) -> int:
+    """Trips of the stored static that run on `date` (any mode). 0 = the static saved for D is not
+    yet (or no longer) valid on D: day gate `static_not_valid` (ADR-0008 #7, Poznan)."""
+    d = STATIC_STORE / sha
+    trips = pd.read_parquet(d / "trips.parquet", columns=["service_id"])
+    return int(trips.service_id.isin(active_service_ids(*_calendars(d), date)).sum())
+
+
 def _to_seconds(s: pd.Series) -> pd.Series:
     """GTFS time-of-day ('HH:MM:SS', hours may exceed 24 for past-midnight trips) -> seconds."""
     parts = s.fillna("").str.strip().str.split(":", expand=True)
@@ -54,8 +68,7 @@ def departures(sha: str, date: str) -> pd.DataFrame:
     trips = pd.read_parquet(d / "trips.parquet")
     routes = pd.read_parquet(d / "routes.parquet")
     stop_times = pd.read_parquet(d / "stop_times.parquet")
-    calendar = pd.read_parquet(d / "calendar.parquet") if (d / "calendar.parquet").exists() else pd.DataFrame(columns=["service_id", *_WEEKDAY_COLS, "start_date", "end_date"])
-    calendar_dates = pd.read_parquet(d / "calendar_dates.parquet") if (d / "calendar_dates.parquet").exists() else pd.DataFrame(columns=["service_id", "date", "exception_type"])
+    calendar, calendar_dates = _calendars(d)
 
     active = active_service_ids(calendar, calendar_dates, date)
     mode_of = dict(zip(routes.route_id, routes.route_type.map(mr.mode_from_route_type)))

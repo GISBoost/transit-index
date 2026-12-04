@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cities/{city}/week.json - tydzień jak plan lekcji (docs/03 §4.6)",
+  "type": "object",
+  "required": [
+    "city",
+    "edition",
+    "method_version",
+    "day_type",
+    "unit",
+    "min_days_per_cell",
+    "modes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "city": {
+      "type": "string"
+    },
+    "edition": {
+      "type": "string"
+    },
+    "method_version": {
+      "type": "string"
+    },
+    "placeholder": {
+      "type": "boolean"
+    },
+    "day_type": {
+      "const": "WEEKDAY"
+    },
+    "unit": {
+      "const": "%"
+    },
+    "min_days_per_cell": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "modes": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "street",
+          "bus",
+          "tram"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "weekday",
+            "hour",
+            "pct",
+            "n_obs",
+            "n_days",
+            "status"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "weekday": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "description": "0 = poniedziałek"
+            },
+            "hour": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 21
+            },
+            "pct": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "o ile % dłużej niż odniesienie poza szczytem, na tych samych odcinkach"
+            },
+            "n_obs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "n_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "status": {
+              "enum": [
+                "ok",
+                "thin"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

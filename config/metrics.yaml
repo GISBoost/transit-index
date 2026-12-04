@@ -32,7 +32,7 @@ peak_penalty: {ref_bands: [midday, evening], min_obs_per_segment: 10}
 # rankings built with late_s in {120, 300} vs the 180 baseline, so the exact threshold doesn't matter.
 punctuality: {on_time_s: [-60, 180], late_s: 600, exclude_first_stop: true}
 # ADR-0008 (2026-12-04): W10 counts only infrequent service (sched_headway_s > this value, or no
-# scheduled headway); frequent service belongs to W11. Not read by the code yet (implementation: plan in docs/07).
+# scheduled headway); frequent service belongs to W11. Read by daystats, metrics, metrics_reference.
 punctuality_scope: {min_sched_headway_s: 600}
 
 # W11 regularity (EWT). frequent_headway_s confirmed by T16 (M2): rho >= 0.96 vs 480s/720s
@@ -54,7 +54,7 @@ service_coverage: {band: midday, radius_m: 400, min_departures_per_h: 6}
 # damping test passes). Value = length-weighted median over segment x band of P85(T)/P50(T).
 predictability: {upper_q: 0.85, min_obs_per_segment: 10, min_length_m: 100}
 
-# ADR-0008: W1 shown next to stop-spacing classes (segment length, m) - informational, no adjustment model.
+# ADR-0008: W1 shown next to stop-spacing classes (segment length, m) - informational, no adjustment model. Read by daystats (kind spacing).
 stop_spacing_classes_m: [300, 500]
 
 # docs/03 §4.6 "tydzien jak plan lekcji" (weekday x hour grid). A cell with fewer valid days is hatched.
@@ -73,7 +73,7 @@ day_gate:
   min_plausible_service_date: 0.90
   min_band_recorded_share: 0.90
   anomaly_min_trip_ratio: 0.70
-  min_active_static_trips: 1       # ADR-0008: static saved for day D must have >= 1 trip active on D (Poznan); not read yet
+  min_active_static_trips: 1       # ADR-0008: static saved for day D must have >= 1 trip active on D (Poznan); src/ti/gate.py
 
 city_gate:                           # pilot thresholds; the annual edition needs different ones
   ranked:   {min_valid_days: 40, min_network_coverage: 0.60}

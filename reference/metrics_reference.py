@@ -211,11 +211,15 @@ def slowdown_pct(df: pd.DataFrame, ff: pd.Series) -> float:
 
 # --- W10 punktualność, W11 regularność (EWT), W12 oferta rozkładowa (docs/03 §4, M2) -----------
 
-def punctuality_shares(df: pd.DataFrame, on_time_s=(-60, 180), late_s=600, exclude_first_stop=True) -> dict:
+def punctuality_shares(df: pd.DataFrame, on_time_s=(-60, 180), late_s=600, exclude_first_stop=True,
+                       min_sched_headway_s=None) -> dict:
     """Udziały klas opóźnienia (docs/03 §4.1, progi `transit_charts` C11). `df` to już wiersze
     `ok` (L0), bez pierwszego przystanku kursu domyślnie (nie da się być "spóźnionym" na starcie).
+    `min_sched_headway_s` (ADR-0008): tylko obsługa rzadka, `sched_headway_s` > próg albo brak.
     """
     u = df[~df.is_first_stop] if exclude_first_stop and "is_first_stop" in df.columns else df
+    if min_sched_headway_s is not None:
+        u = u[u.sched_headway_s.isna() | (u.sched_headway_s > min_sched_headway_s)]
     u = u[u.delay_s.notna()]
     n = int(len(u))
     if n == 0:

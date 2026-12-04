@@ -13,6 +13,8 @@ Long format, one row per (date, mode, kind, key); columns not used by a kind are
 | `hour`    | h06 ... h21              | dist_m, time_s, n                                                  |
 | `line`    | route_short_name         | as `band` (all_day cell only; bus and tram, not street)           |
 | `w3`      | am_peak / pm_peak        | w3_t_s (observed time), w3_exp_s (time at reference speed), n      |
+| `w3_hour` | h06 ... h21              | as `w3`, per hour (week grid, docs/03 §4.6; ADR-0008)              |
+| `spacing` | lt300 / 300_500 / ge500  | dist_m, time_s, n of all_day rows by segment length class (W1)     |
 | `w12`     | band from `service.band` | value (departures/hour, median over stops), n (stops)              |
 | `coverage`| am_peak/midday/...       | value (share of the band's hours recorded; mode `street`)          |
 
@@ -66,6 +68,7 @@ def _component_frame(rows: pd.DataFrame, group_cols: list[str]) -> pd.DataFrame:
     if pu["exclude_first_stop"]:
         counted &= ~r.is_first_stop.astype(bool)
     h, sh = r.headway_s.astype(float), r.sched_headway_s.astype(float)
+    counted &= sh.isna() | (sh > cfg["punctuality_scope"]["min_sched_headway_s"])  # W10: infrequent only (ADR-0008)
     hw_ok = (sh < reg["frequent_headway_s"]) & (~r.headway_spans_outage.astype(bool)) & h.notna() & sh.notna() & (h > 0) & (sh > 0)
     work = pd.DataFrame({
         **{c: r[c].astype(str) if c != "hour" else r[c] for c in group_cols},
@@ -83,6 +86,18 @@ def _component_frame(rows: pd.DataFrame, group_cols: list[str]) -> pd.DataFrame:
 
 
 PEAK_BANDS = ("am_peak", "pm_peak")
+HOURS = range(6, 22)
+
+
+def spacing_labels(edges: list[float]) -> list[str]:
+    """Labels of the stop-spacing classes (segment length, ADR-0008 #1): [300, 500] -> lt300, 300_500, ge500."""
+    e = [int(x) for x in edges]
+    return [f"lt{e[0]}", *[f"{a}_{b}" for a, b in zip(e, e[1:])], f"ge{e[-1]}"]
+
+
+def spacing_class(dist_m: pd.Series, edges: list[float]) -> pd.Series:
+    idx = np.searchsorted(np.asarray(edges, dtype=float), dist_m.to_numpy(dtype=float), side="right")
+    return pd.Series(np.asarray(spacing_labels(edges))[idx], index=dist_m.index)
 
 
 def w3_ref_sums(sub: pd.DataFrame) -> pd.DataFrame:
@@ -97,6 +112,7 @@ def w3_ref_sums(sub: pd.DataFrame) -> pd.DataFrame:
         "seg_id": u.seg_id.astype(str),
         "Lr": u.seg_dist_m.astype(float).where(isref, 0.0), "Tr": u.seg_time_s.astype(float).where(isref, 0.0),
         "nr": isref.astype(int), **{f"n_{b}": (band == b).astype(int) for b in PEAK_BANDS},
+        **{f"n_h{h:02d}": (u.hour == h).astype(int) for h in HOURS},
     })
     return t.groupby("seg_id").sum()
 
@@ -120,6 +136,34 @@ def w3_pairs(sub: pd.DataFrame, band: str, state: pd.DataFrame | None = None) ->
         return pd.DataFrame(columns=["service_date", "w3_t_s", "w3_exp_s", "n"])
     p = p.assign(service_date=p.service_date.astype(str), exp=p.seg_dist_m.astype(float) / p.vref)
     g = p.groupby("service_date").agg(w3_t_s=("seg_time_s", "sum"), w3_exp_s=("exp", "sum"), n=("seg_time_s", "size"))
+    g["w3_t_s"] = g.w3_t_s.astype(float)
+    return g.reset_index()
+
+
+def w3_hour_pairs(sub: pd.DataFrame, state: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Per (date, hour h06-h21) W3 sums, paired like `w3_pairs`: a segment counts in an hour only
+    when it has >= `min_obs_per_segment` rows in the reference bands and in that hour over the window."""
+    min_n = metrics_cfg()["peak_penalty"]["min_obs_per_segment"]
+    u = _usable(sub)
+    u = u[u.hour.between(HOURS.start, HOURS.stop - 1).fillna(False)]
+    cols = ["service_date", "key", "w3_t_s", "w3_exp_s", "n"]
+    if u.empty:
+        return pd.DataFrame(columns=cols)
+    if state is None:
+        state = w3_ref_sums(sub)
+    ref = state[state.nr >= min_n]
+    hcols = [f"n_h{h:02d}" for h in HOURS]
+    ok = ref[hcols].stack()
+    ok = ok[ok >= min_n].reset_index()
+    ok.columns = ["seg_id", "key", "_n"]
+    ok["key"] = ok.key.str[2:]
+    ok = ok.merge((ref.Lr / ref.Tr).rename("vref"), left_on="seg_id", right_index=True)
+    p = u.assign(seg_id=u.seg_id.astype(str), key=u.hour.astype(int).map(lambda h: f"h{h:02d}"))
+    p = p.merge(ok[["seg_id", "key", "vref"]], on=["seg_id", "key"])
+    if p.empty:
+        return pd.DataFrame(columns=cols)
+    p = p.assign(service_date=p.service_date.astype(str), exp=p.seg_dist_m.astype(float) / p.vref)
+    g = p.groupby(["service_date", "key"]).agg(w3_t_s=("seg_time_s", "sum"), w3_exp_s=("exp", "sum"), n=("seg_time_s", "size"))
     g["w3_t_s"] = g.w3_t_s.astype(float)
     return g.reset_index()
 
@@ -169,8 +213,18 @@ def compute(l0: pd.DataFrame, coverage_by_date: dict[str, dict[str, float]] | No
             hr["key"] = hr.pop("hour").map(lambda h: f"h{int(h):02d}")
             parts.append(hr.assign(mode=mode, kind="hour"))
 
+        allday = b[b.cell_band == "all_day"]
+        if len(allday):
+            edges = cfg["stop_spacing_classes_m"]
+            sp = _component_frame(allday.assign(spacing=spacing_class(allday.seg_dist_m.astype(float), edges)), ["service_date", "spacing"])
+            sp = sp[["service_date", "spacing", "dist_m", "time_s", "n"]].rename(columns={"service_date": "date", "spacing": "key"})
+            parts.append(sp.assign(mode=mode, kind="spacing"))
+
+        wh = w3_hour_pairs(sub, None if w3_state is None else w3_state[mode])
+        if len(wh):
+            parts.append(wh.rename(columns={"service_date": "date"}).assign(mode=mode, kind="w3_hour"))
+
         if mode != "street":
-            allday = b[b.cell_band == "all_day"]
             if len(allday):
                 ln = _component_frame(allday, ["service_date", "route_short_name"]).rename(columns={"service_date": "date", "route_short_name": "key"})
                 parts.append(ln.assign(mode=mode, kind="line"))

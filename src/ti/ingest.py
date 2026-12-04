@@ -16,7 +16,7 @@ import urllib.request
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from . import obs, static_store
+from . import obs, sched, static_store
 from .config import candidate_cities, has_window_signal
 from .paths import OBS, RAW, REPORTS, fx
 from .provenance import resolve as resolve_epoch
@@ -55,6 +55,7 @@ def build_one(city: str, date: str, keep_raw: bool = False) -> dict:
 
         static_sha = static_store.store(static_tmp)
         mode_of, inside = static_store.load(static_sha, city)
+        active_trips = sched.active_trip_count(static_sha, date)
 
         tidy_tmp = tmp / "tidy.csv.gz"
         status = fx.fetch(tidy_url, tidy_tmp)
@@ -78,7 +79,7 @@ def build_one(city: str, date: str, keep_raw: bool = False) -> dict:
 
     report = {
         "city": city, "date": date, "status": "ok",
-        "static_sha256": static_sha, "tidy_sha256": tidy_sha,
+        "static_sha256": static_sha, "static_active_trips": active_trips, "tidy_sha256": tidy_sha,
         "tidy_last_modified": last_modified,
         "feed_capability_window_signal": has_window_signal(city),
         **day_report,

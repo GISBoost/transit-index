@@ -217,7 +217,8 @@ def test_daystats_reproduce_reference_formulas():
             assert w3["value"] == pytest.approx(ref_pct, rel=1e-9) and w3["n_obs"] == n
         # W10 and W11
         p = CFG["punctuality"]
-        ref_p = mr.punctuality_shares(sub_h, tuple(p["on_time_s"]), p["late_s"], p["exclude_first_stop"])
+        ref_p = mr.punctuality_shares(sub_h, tuple(p["on_time_s"]), p["late_s"], p["exclude_first_stop"],
+                                      CFG["punctuality_scope"]["min_sched_headway_s"])
         assert edition.dimension_value(ds, dates, "t", "punctuality", mode, "all_day")["value"] == pytest.approx(ref_p["on_time"] * 100, rel=1e-9)
         ref_e, n_h = mr.ewt_minutes(sub_h, CFG["regularity"]["frequent_headway_s"])
         w11 = edition.dimension_value(ds, dates, "t", "regularity", mode, "all_day")
@@ -285,6 +286,7 @@ def test_synthetic_edition_outputs_validate_and_rank():
     for r in res.values():
         edition.validate(edition.build_summary(r, "2026-pilot", "m"), "city_summary")
         edition.validate(edition.build_hourly(r, "2026-pilot", "m"), "hourly")
+        edition.validate(edition.build_week(r, "2026-pilot", "m"), "week")
         assert edition.build_lines(r) and len(edition.build_lines(r)[0]) == len(edition.LINES_HEADER)
     q = edition.build_quality(res, dimstat, "2026-pilot", "m", "2026-09-01", "2026-12-18", "2026-09-27", "2026-09-29T00:00:00Z")
     edition.validate(q, "quality")
