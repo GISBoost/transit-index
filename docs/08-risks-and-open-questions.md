@@ -8,7 +8,7 @@ Dokument roboczy: zawiera uwagi wizerunkowe i prawne, więc **nie commituj go do
 |---|---|---|---|
 | D1 | Zakres rankingu | **Rozstrzygnięte: kilkanaście miast europejskich.** Status `ranked`/`limited`/`excluded` z bramki jakości (`03` §6); Bukareszt (pokrycie 0,64) już dziś byłby `limited` | — |
 | D2 | Metryka wymiaru Prędkość (nie całego indeksu; D11) | **Rozstrzygnięte (2026-09-27, ADR-0005):** `ΣL/ΣT`, potwierdzone na pełnym oknie (16 miast, 14-19 dni) dla wszystkich grup trybów, w tym tramwajów (ρ = 0,986 — ostrzeżenie z próbki 1-dniowej, ρ = 0,7, nie potwierdziło się) | — |
-| D3 | Okno pilotażu | 2026-09-01 – 2026-12-18 (okres szkolny); kalendarze świąt i ferii per kraj (`05`) | przed M3 |
+| D3 | Okno pilotażu | **Rozstrzygnięte (2026-12-04, ADR-0008):** 2026-09-01 – 2026-12-18 (okres szkolny), zamknięte; po ostatnim przebiegu `method_version` zamrożona jako `ti-1.0` (bez `-draft`). Kalendarze świąt per kraj (`05`) | — |
 | D4 | Nazwa i adres | Robocza: **Transit Index** (z designu), opis "Indeks jakości transportu publicznego"; `gisboost.github.io/transit-index/`. Unikaj "Traffic Index"; sprawdź kolizje nazwy przed publikacją. | przed M5 |
 | D5 | Stack | **Rozstrzygnięte (2026-09-26): Astro + MapLibre + PMTiles (`06`), opcja A.** Build tylko w GitHub Actions, wynik poza gitem. Wyjątek od reguły "bez build stepu" zapisany w `easy/CLAUDE.md` | — |
 | D6 | Tryby | tramwaj, autobus (z trolejbusami), łącznie; metro i kolej poza | M2 |
@@ -44,7 +44,7 @@ Dokument roboczy: zawiera uwagi wizerunkowe i prawne, więc **nie commituj go do
 - **Licencje danych.** Release'y zawierają dane przewoźników; README easy-GTFS-RT ostrzega, że warunki są różne (od CC po własne regulaminy) i mogą przechodzić na pochodne. Audyt w M0 (`docs/licenses.md`) przed publikacją czegokolwiek z nazwą operatora.
 - **Ranking operatorów.** Zmierzone wyniki mogą być niekorzystne dla konkretnego przewoźnika. Prawo do odpowiedzi i zasada poprawek tylko przy błędach faktycznych (`docs/05` §5).
 - **Znak i nazwa.** Nie używaj nazwy ani grafiki "Traffic Index" ani stylu marki producenta danych o ruchu drogowym.
-- **Niezależność od pracodawców.** Projekt nie używa danych, narzędzi ani materiałów żadnego pracodawcy autorów i jest z nimi wyraźnie oddzielony w treści strony.
+- **Niezależność od pracodawców.** Projekt nie używa danych, narzędzi ani materiałów żadnego pracodawcy autorów i jest z nimi wyraźnie oddzielony w treści strony. **Rozstrzygnięte (decyzja autora 2026-12-04): nie ma ryzyk ze strony pracodawcy; to zdanie trafia do stopki albo strony „O projekcie” (prompt dla Claude Design `docs/prompts/2026-12-04-claude-design.md`).**
 - **Wyniki niekorzystne bez kontekstu.** Nie publikuj rankingów bez `n`, przedziałów i ograniczeń.
 - **Treść wygenerowana przez AI.** Jeśli fragmenty raportów powstają z pomocą AI, oznacz to (wzór: tag "eksperymentalne" na stronie `mapy-analizy`).
 

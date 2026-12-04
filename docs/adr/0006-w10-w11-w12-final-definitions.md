@@ -1,6 +1,6 @@
 # ADR-0006: Ostateczne definicje W10, W11, W12 i zamrożenie klas prędkości
 
-Status: przyjęta 2026-09-27 (właściciel: GISBoost). Dotyczy R2, R3, R10 (`docs/decisions-needed.md` §2a), `docs/03` §4 i §9.
+Status: przyjęta 2026-09-27 (właściciel: GISBoost). **Częściowo zastąpiona przez ADR-0008 (2026-12-04):** zakres W10 (tylko linie rzadkie) i wartość publikowana W12 (udział mieszkańców w zasięgu oferty); progi W10/W11 i klasy prędkości bez zmian. Dotyczy R2, R3, R10 (`docs/decisions-needed.md` §2a), `docs/03` §4 i §9.
 
 ## Kontekst
 

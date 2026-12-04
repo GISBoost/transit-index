@@ -2,6 +2,68 @@
 
 Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na końcu kamienia i jest uzupełniany o werdykt `milestone-reviewer`. Decyzje techniczne: `docs/adr/`, pytania do autora: `docs/decisions-needed.md`.
 
+## Przegląd wymiarów i decyzje autora (2026-12-04)
+
+Decyzje: ADR-0008 (`docs/adr/0008-dimension-corrections.md`); specyfikacja: `docs/03` (§1, §3, §4.1, §4.3, §4.5–4.7, §7, §8); plan: nowy kamień **M3b** w `docs/07`.
+- **Wymiary (do implementacji w M3b, kod liczy jeszcze wersję poprzednią):**
+  - W10 tylko obsługa rzadka (odstęp > 10 min);
+  - W12 jako udział mieszkańców w promieniu 400 m od przystanku z ≥ 6 odj./h;
+  - W7 przewidywalność jako szósty wymiar, warunkowo (test tłumienia FA-18);
+  - W3a: pojazdogodziny stracone i równoważnik floty, informacyjnie;
+  - W1 w klasach rozstawu przystanków, informacyjnie;
+  - bez wskaźnika złożonego.
+- **Bramka:** kryterium `static_not_valid` dla Poznania (do implementacji).
+- **Nikozja:** wykluczona (`city_defects.yaml`, `reconstruction_bias`; działa od razu w `ti gate`).
+- **Okno edycji:** zamknięte na 2026-09-01…12-18, po ostatnim przebiegu `ti-1.0`.
+- **Pracodawca:** brak ryzyk (`docs/08` §3, `docs/05` §8 odhaczone).
+- Nowe klucze w `config/metrics.yaml` mają komentarz „not read yet”.
+- **Tydzień jak plan lekcji:**
+  - prototyp: `scripts/week_grid.py`, PNG w `reports/week_grid/`; dane z artefaktu runu 47403889903, tylko dni ważne; liczby dni zgodne z bramką w 16 miastach;
+  - wynik: najgorsza komórka w 15 z 16 miast przypada na 15:00–17:00 (Praga −10% … Nikozja −27%), w Rzymie na wtorek 08:00;
+  - prototyp jest niesparowany; wersja produkcyjna (sparowana jak W3) w M3b.
+- **Odłożone pomysły i granica z chart_lab (easy-OTP):** `docs/13-ideas-later.md`. Marey (A2), zbijanie (H30/B8), czekanie (B6/H29), zapas (D15/C10) i uczciwość rozkładu (D17) już są w chart_lab.
+- **Design:** prompt dla Claude Design `docs/prompts/2026-12-04-claude-design.md` (sześć wymiarów, poprawki niezgodnych tekstów landingu, nowe bloki strony miasta, skala tokenów straty).
+- **Testy:** 74 przechodzi. 3 testy `test_m1_golden` pobierające z github.com padają lokalnie na sieci (bez związku ze zmianami).
+
+## Bramka na oknie 2026-09-01…12-02 (2026-12-03, GitHub Actions)
+
+Run 47187202796 (gałąź `fix/static-store-race`, commit `6913e19`); 67 dni roboczych w oknie. **13 miast `ranked`, Poznań `limited`, Łódź i Turyn `excluded`; 53 rankingi.** Wyniki tylko w artefakcie workflow, niepublikowane.
+
+| miasto | status | dni ważne |
+|---|---|---|
+| Wilno | ranked | 59 |
+| Lublana, Sofia | ranked | 58 |
+| Szczecin | ranked | 57 |
+| Lizbona, Praga, Rzym | ranked | 56 |
+| Nikozja | ranked | 54 |
+| Bukareszt, Gdańsk, Kraków, Warszawa | ranked | 53 |
+| Zagrzeb | ranked | 47 |
+| Poznań | limited | 34 (22 dni `low_trip_count`) |
+| Łódź | excluded → **ranked 54** po poprawce ingestu (run 47195226020) | 19 (41 dni `no_static`: błąd ingestu, niżej) |
+| Turyn | excluded → **limited 25** po poprawce L1 (run 47403889903) | 6 (job miasta padł na L1; wynik nieważny) |
+
+Odrzucenia dni (16 miast): `recording_gap` 130, `no_static` 62, `no_tidy` 51, `low_trip_count` 28, `holiday` 19, `low_crossing_rate` 7, `speed_outlier` 2, `low_ok_share` 1. Wspólne luki nagrania (>= 13 miast): 09-01…09-04, 10-01, 10-02, 10-12.
+
+Co było naprawione po drodze:
+1. **OOM** w `ti aggregate` (Warszawa, Rzym, Praga): każdy dzień L0 ma własne kategorie, zwykły `concat` 65 dni zamieniał identyfikatory na stringi Pythona. `aggregate.concat_categorical` ujednolica kategorie; L1 bez zmian (sprawdzone na danych syntetycznych z różnymi kategoriami). `ti daystats` czyta dzień po dniu w dwóch przejściach (odniesienie W3 sumowane po oknie, wynik identyczny, test).
+2. Pliki dnia L0 zawierają kilka wierszy sąsiedniego `service_date` (kursy po północy); przy liczeniu per plik dawały zdublowane klucze w `day_stats` i wywracały `ti gate`. Wiersze są teraz sumowane po kluczu.
+3. Krok bramki w workflow ma `set -o pipefail` (wcześniej `| tee` ukrył błąd za zielonym krokiem).
+
+Otwarte (poprawione lokalnie, niezacommitowane w chwili wpisu):
+- **Łódź nagrywa się dalej:** od 2026-10-06 (easy-GTFS-RT `2d841a2`) ma release'y miesięczne `lodz-realized-RRRR-MM` z plikami każdego dnia (brak tylko 10-10 i 11-19). `ti ingest` szukał tylko adresu dziennego. Poprawka: `ingest.build_one` używa `fx.candidate_urls` (dzienny, potem miesięczny). Lokalna zmiana `config/cities.json` w easy-GTFS-RT przełącza na tryb miesięczny także m.in. Poznań, Szczecin i Gdańsk.
+- **Turyn:** `concat_categorical` padał, gdy kolumna w jednym dniu nie była kategoryczna; poprawione z testem.
+- **Turyn (2. przyczyna, run 47195226020):** pusty dzień L0 nie ma kolumny `band` (`apply_config_bands` pomija pustą ramkę); puste dni są teraz pomijane przed sklejeniem (test). Run 47403889903 (`a37c01d`): wszystkie 16 jobów zielone, Turyn `limited` 25 dni. Odrzucenia Turynu: `recording_gap` 26 (14x pasmo `evening`, 10x `am_peak`; 29.10-10.11 seryjnie `evening` 0,25, czyli nagrana 1 z 4 godzin wieczoru), `low_crossing_rate` 6, `no_static` 5, `low_trip_count` 4. Stan końcowy okna 09-01…12-02: 14 `ranked`, 2 `limited` (Poznań, Turyn).
+- **Poznań: 22 dni `low_trip_count` to zła statyka, nie awaria feedu.** ZTM publikuje rozkład 1-2 dni przed wejściem w życie, a easy-GTFS-RT pobiera statykę w dniu nagrania: statyka dnia D obowiązuje od D+1 lub później i ma 0 aktywnych kursów w dniu D (sprawdzone 5/5: 14.10, 29.10, 5.11, 9.11, 26.11; `feed_info`/`calendar`). Family A dopasowuje wtedy tylko część kursów, z normalnym `crossing_rate` (~0,88), równo we wszystkich godzinach. Dni 29.10, 5.11 i 27.11 (0,71-0,72 mediany) przechodzą bramkę jako ważne, choć W10/W11 są liczone do złego rozkładu. Propozycje (decyzja autora): kryterium dnia "statyka nieważna w tym dniu" (0 aktywnych kursów) w transit-index; zachowanie poprzedniej statyki, gdy nowa ma `feed_start_date` > D, w easy-GTFS-RT. Inne miasta (Kraków 4 dni, Rzym 1 `low_trip_count`) niesprawdzone.
+
+## Weryfikacja `family_a_reconstruction` (2026-10-06)
+
+Pełny raport: `docs/12-family-a-verification.md`, skrypty: `scripts/verify_family_a/`. Werdykt: poprawność potwierdzona dla prędkości `ΣL/ΣT`.
+- Ponowne uruchomienie na surowym archiwum (Łódź 09-24) odtwarza tidy: 17,5753 vs 17,5755 km/h, różni się 0,014% wierszy.
+- Prawda syntetyczna: błąd od −0,9% do +0,3%. Zmiana prędkości ±4% odwzorowana 1:1, bez tłumienia.
+- Niezależny estymator z surowego GPS (4 miasta, 17–18 dni roboczych): r dzienne 0,77–0,98, r między liniami 0,98–0,99, profil pasm zgodny co do 0,01. Mała zmienność dzienna jest prawdziwa (surowe CV 0,7–1,35%), ale TI pokazuje 54–80% jej amplitudy, głównie przez FA-18 (< 2 km/h).
+- FA-18 podnosi poziom o 0,1–2,2% (Nikozja 5,9%, w rankingu 2. → 4. miejsce). Do testu czułości w edycji.
+- Do decyzji autora: Nikozja w `city_defects`, marginesy bramki dziennej dla Bukaresztu, próg `speed_outlier` (naturalne odchylenie maks. 2,8%, surowe 4,6%; 10% łapie tylko awarie).
+
 ## Przeniesienie ingest/aggregate/daystats/gate na GitHub Actions (2026-10-06)
 
 Workflow `.github/workflows/edition-pilot.yml` (tylko `workflow_dispatch`; PR #13): job per miasto (`ti ingest` -> `ti aggregate` -> `ti daystats`), potem jeden job `ti gate`; wynik jako artefakt `edition-<edycja>`. Poza Actions zostają `ti geometry` (kafle) i `ti metrics`. Runner startuje pusty: całe okno pobierane od zera.

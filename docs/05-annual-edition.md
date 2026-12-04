@@ -70,5 +70,5 @@ Przed publikacją wyślij każdemu operatorowi/organizatorowi wyniki jego miasta
 - [ ] Licencje danych sprawdzone, atrybucje w stopce i w plikach do pobrania.
 - [ ] Dostępność (kontrast w obu motywach, klawiatura na mapie, widok tabelaryczny) i budżet wydajności spełnione.
 - [ ] Poligony obszaru miast (W0) zatwierdzone; wersja źródła granic w manifeście.
-- [ ] Sprawdzenie polityki pracodawcy i uzgodnienie wizerunku (patrz `08`).
+- [x] Sprawdzenie polityki pracodawcy i uzgodnienie wizerunku (patrz `08` §3): decyzja autora 2026-12-04, brak ryzyk; zdanie o niezależności od pracodawców na stronie.
 - [ ] Zenodo/DOI, manifest, sumy kontrolne.

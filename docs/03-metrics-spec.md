@@ -7,20 +7,23 @@ Definicje są wykonywalne w `reference/metrics_reference.py` (samotest: `python 
 1. Jednostką obserwacji jest **przejazd kursu przez odcinek** (wiersz tidy z `seg_status == "ok"`).
 2. Każda liczba pokazywana użytkownikowi ma liczbę obserwacji `n` i status jakości. Komórka z małą próbą jest oznaczona, nigdy pusta.
 3. Mediany i percentyle są normą w `transit_charts`. Wyjątek: prędkość komunikacyjna, która z definicji jest sumą dystansów przez sumę czasów, z obowiązkowym testem czułości (sekcja 9).
-4. Indeks mierzy **jakość funkcjonowania** transportu publicznego, nie samą prędkość (misja z `design/readme.md`: "how well public transport actually works"). Jest **wielowymiarowy, bez wskaźnika złożonego w v1** (D11, rozstrzygnięte). Każdy wymiar ma własny ranking, `n` i status jakości. Wskaźnik złożony to cel v2 i wymaga testu wag (sekcja 4.4).
+4. Indeks mierzy **jakość funkcjonowania** transportu publicznego, nie samą prędkość (misja z `design/readme.md`: "how well public transport actually works"). Jest **wielowymiarowy, bez wskaźnika złożonego w v1** (D11, rozstrzygnięte; potwierdzone w ADR-0008). Każdy wymiar ma własny ranking, `n` i status jakości. Wskaźnik złożony to cel v2 i wymaga testu wag (sekcja 4.4).
 5. Nie porównuj liczb z TomTom Traffic Index: TomTom mierzy samochody względem swobodnego przepływu, my transport publiczny z postojami.
 
-### Model jakości: pięć wymiarów
+### Model jakości: sześć wymiarów (ADR-0008, 2026-12-04)
+
+**Stan implementacji:** korekty z ADR-0008 (oznaczone niżej „ADR-0008”) są decyzją, ale kod liczy jeszcze wersję sprzed niej; implementacja w kamieniu M3b (`docs/07`).
 
 | wymiar | pytanie | metryka (ID) | kierunek | status |
 |---|---|---|---|---|
 | Prędkość | jak szybko jedzie | prędkość komunikacyjna W1 (+ czas 10 km W2) | więcej = lepiej | zweryfikowana na danych (`docs/09`); metryka nagłówkowa potwierdzona na pełnym oknie, w tym tramwaje (ADR-0005) |
 | Obciążenie szczytu | ile traci w godzinach szczytu | kara szczytu W3 | mniej = lepiej | zweryfikowana (Łódź, 9 dni); AM/PM osobno potwierdzone na 16 miastach (M2) |
-| Punktualność | czy jedzie według rozkładu | udział przyjazdów "o czasie" W10 | więcej = lepiej | zweryfikowana na 16 miastach, 14-19 dni (M2); progi C11 potwierdzone (ADR-0006) |
-| Regularność | czy przyjeżdża w równych odstępach | nadmiar czasu oczekiwania EWT W11 (linie częste) | mniej = lepiej | zweryfikowana na 16 miastach (M2); agregacja i próg potwierdzone (ADR-0006) |
-| Oferta | jak często jeździ według rozkładu | rozkładowe odjazdy na godzinę W12 | więcej = lepiej | zweryfikowana na 16 miastach (M2, ADR-0006); ranking tramwajowy niepewny co do metody agregacji; mierzy rozkład, nie wykonanie |
+| Punktualność | czy jedzie według rozkładu **tam, gdzie pasażer patrzy w rozkład** | udział przyjazdów "o czasie" W10, **tylko obsługa rzadka** (odstęp rozkładowy > 10 min) | więcej = lepiej | progi C11 potwierdzone (ADR-0006); zakres zawężony w ADR-0008, do przeliczenia |
+| Regularność | czy przyjeżdża w równych odstępach (obsługa częsta) | nadmiar czasu oczekiwania EWT W11 (linie częste) | mniej = lepiej | zweryfikowana na 16 miastach (M2); agregacja i próg potwierdzone (ADR-0006) |
+| Oferta | ilu mieszkańców ma w pobliżu częsty transport według rozkładu | udział mieszkańców w promieniu 400 m od przystanku z ≥ 6 odj./h W12 (ADR-0008) | więcej = lepiej | nowa definicja (ADR-0008), do implementacji; mierzy rozkład, nie wykonanie |
+| Przewidywalność | ile zapasu czasu trzeba brać | rozrzut czasu przejazdu W7 (`P85/P50`) | mniej = lepiej | **propozycja** (ADR-0008); wchodzi do rankingu po teście tłumienia FA-18 (§4.5) |
 
-Prędkość jest jednym z pięciu wymiarów, nie nagłówkiem całości. Co jest **poza modelem**, bo nie wynika z GTFS/GTFS-RT: dostępność przystanków i pojazdów, ceny, komfort, bezpieczeństwo, zatłoczenie oraz **realizacja kursów** (nie da się odróżnić odwołanego kursu od kursu, którego pojazd zniknął z feedu, więc `trip_coverage` jest miarą jakości danych, nie usługi).
+Prędkość jest jednym z sześciu wymiarów, nie nagłówkiem całości. Obserwacje są ważone pojazdo-kilometrami, nie pasażerami (brak danych o napełnieniu); strona mówi to wprost. Co jest **poza modelem**, bo nie wynika z GTFS/GTFS-RT: dostępność przystanków i pojazdów, ceny, komfort, bezpieczeństwo, zatłoczenie oraz **realizacja kursów** (nie da się odróżnić odwołanego kursu od kursu, którego pojazd zniknął z feedu, więc `trip_coverage` jest miarą jakości danych, nie usługi).
 
 ## 2. Zakres analizy (wspólny dla wszystkich wymiarów)
 
@@ -72,18 +75,19 @@ Godzina 6 należy tylko do `all_day`; pasma nazwane pokrywają 07:00–22:00 bez
 
 | ID | nazwa | definicja | jednostka | użycie |
 |---|---|---|---|---|
-| W1 | prędkość komunikacyjna | `v = 3,6 · ΣL / ΣT` po obserwacjach `ok` w obszarze (L = `seg_dist_m`, T = `seg_time_s`) | km/h | ranking wymiaru Prędkość (miasto × tryb × pasmo) |
+| W1 | prędkość komunikacyjna | `v = 3,6 · ΣL / ΣT` po obserwacjach `ok` w obszarze (L = `seg_dist_m`, T = `seg_time_s`) | km/h | ranking wymiaru Prędkość (miasto × tryb × pasmo); obok W1 w klasach rozstawu przystanków `stop_spacing_classes_m` (`< 300`, `300–500`, `≥ 500` m długości odcinka), informacyjnie, bez korekty (ADR-0008) |
 | W2 | czas przejazdu 10 km | `600 / v` | min | analog TomTom; obok W1 |
 | W3 | **kara szczytu** | `ΣT_pasmo / Σ(L / v_ref) − 1`, gdzie `v_ref` = prędkość tego samego odcinka w pasmach `midday`+`evening`; tylko odcinki z ≥ 10 obserwacji w paśmie i w odniesieniu | % | ranking wymiaru Obciążenie szczytu, mapa (`pen_pm`) |
+| W3a | pojazdogodziny stracone (ADR-0008) | `Σ(T − L / v_ref) / 3600` w paśmie, te same odcinki i filtry co W3, na średni dzień roboczy; **równoważnik floty** = W3a ÷ długość pasma [h] | h/dzień, pojazdy | informacja (bez rankingu: rośnie z wielkością sieci) |
 | W4 | prędkość odcinka | mediana, P20, P80 prędkości odcinka fizycznego w paśmie | km/h | mapa kolorowanych odcinków |
 | W5 | rozstaw przystanków | mediana `seg_dist_m` | m | kowariat obok rankingu |
 | W6 | prędkość względem rozkładu | `v_zmierzona / v_rozkładowa − 1`, `v_rozkładowa` z `sched_pass_time_s()` | % | informacja |
-| W7 | rozrzut czasu przejazdu **(v1.1)** | mediana ważona długością z `P85(T)/P50(T)` dla odcinek × pasmo | bezwym. | informacja |
+| W7 | rozrzut czasu przejazdu | mediana ważona długością z `P85(T)/P50(T)` dla odcinek × pasmo (§4.5) | bezwym. | **wymiar Przewidywalność** (propozycja, ADR-0008) |
 | W8 | najwolniejsze odcinki | top 10 według W4 z `L ≥ 100 m`, `q = ok` | — | strona miasta |
 | W9 | profil godzinowy | W1 dla `h06…h21` (zmierzony i rozkładowy) | km/h | strona miasta |
 | W10 | punktualność | udział przyjazdów "o czasie" (sekcja 4.1) | % | **ranking wymiaru Punktualność** |
 | W11 | nadmiar czasu oczekiwania (EWT) | sekcja 4.2, tylko linie częste | min | **ranking wymiaru Regularność** |
-| W12 | oferta rozkładowa | mediana rozkładowych odjazdów na godzinę na przystanek (sekcja 4.3) | odj./h | **ranking wymiaru Oferta** |
+| W12 | oferta rozkładowa | udział mieszkańców w zasięgu częstej oferty (sekcja 4.3); dawna mediana odjazdów na przystanek jako informacja | % | **ranking wymiaru Oferta** |
 | W3x | spowolnienie względem P85 **(eksperymentalne, poza rankingiem)** | `ΣT_obs / ΣT_ff − 1`, `v_ff` = P85 prędkości odcinka | % | wyłącznie test czułości |
 
 ### Dlaczego kara szczytu, a nie spowolnienie względem P85
@@ -119,6 +123,8 @@ Wszystkie trzy wynikają z danych, które już są w tidy (bez dodatkowego zbier
 
 ### 4.1 Punktualność (W10)
 
+**Zakres (ADR-0008):** tylko obsługa rzadka, czyli wiersze z `sched_headway_s > punctuality_scope.min_sched_headway_s` (600 s) albo bez rozkładowego odstępu (pierwszy kurs). Przy obsłudze częstej pasażer nie patrzy w rozkład i jej jakość mierzy W11; wcześniej W10 obejmowało wszystkie linie, co dawało ρ = −0,93 z W11 na poziomie miasta. Miasto z małą liczbą przyjazdów rzadkich dostaje status wymiaru z `dimension_gate`.
+
 Udział przyjazdów w klasach opóźnienia `delay_s` (przyjazd zaobserwowany minus rozkładowy), **bez pierwszego przystanku kursu** (`is_first_stop`), z progami z `transit_charts` C11: za wcześnie `< −60 s`, **o czasie `−60…+180 s`**, spóźniony `+180…+600 s`, bardzo spóźniony `> +600 s`. Wartość rankingowa: udział "o czasie" (więcej = lepiej); pozostałe klasy w `punctuality_share` (`schemas/city_summary.schema.json`).
 
 Wstępnie, 2026-09-24 (jeden dzień, bez filtra obszaru): udział "o czasie" Łódź 66,1%, Warszawa 70,0%, Gdańsk 71,9%, Kraków 72,8%, Poznań 76,2%. **Nie walidowane** (bez testu czułości i bez wielu dni). Uwagi:
@@ -140,7 +146,9 @@ Wartość miasta: sumy `Σh²` i `Σh` zbiorcze po wszystkich komórkach (tak ja
 
 ### 4.3 Oferta rozkładowa (W12)
 
-Mediana po przystankach w obszarze miasta z liczby **rozkładowych** odjazdów na godzinę w paśmie `midday` (9–13, 09:00–14:00; okno pasma z `config/metrics.yaml`), osobno dla trybu; źródło: `stop_times.txt` statyki tego samego dnia (**rozstrzygnięte, R10**: tidy zaniża ofertę nawet o 64%, bo obejmuje tylko obserwowane kursy). Mediana liczona dzień po dniu (własny kalendarz/`stop_times` każdego dnia), potem mediana po dniach okna. Jednostka: odj./h (obie strony razem).
+**Definicja od ADR-0008 (do implementacji):** udział mieszkańców obszaru miasta (W0), którzy mieszkają w promieniu 400 m (w linii prostej) od przystanku z ≥ 6 rozkładowymi odjazdami na godzinę w paśmie `midday` (oba kierunki razem, statyka tego samego dnia, `service_coverage`). Liczone dzień po dniu, potem mediana po dniach; osobno tramwaj, autobus, łącznie (przystanek liczy się dla trybu, jeśli sam ten tryb daje ≥ 6 odj./h; dla „łącznie” odjazdy obu trybów się sumują). Ludność: siatka rastrowa, komórka liczona w całości, gdy jej środek leży w zasięgu (propozycja: GHSL GHS-POP 100 m; źródło i licencja do potwierdzenia, wpis w `docs/licenses.md`). Promień w linii prostej to uproszczenie (zawyża zasięg przy barierach: rzeki, tory). Podpis na stronie: „według rozkładu”. Ta definicja usuwa problem tramwajów z mediany po przystankach (poniżej), bo mierzy ludzi, a nie strukturę sieci.
+
+**Poprzednia definicja (M2/M3, zostaje w `summary.json` jako informacja, bez rankingu):** mediana po przystankach w obszarze miasta z liczby **rozkładowych** odjazdów na godzinę w paśmie `midday` (9–13, 09:00–14:00; okno pasma z `config/metrics.yaml`), osobno dla trybu; źródło: `stop_times.txt` statyki tego samego dnia (**rozstrzygnięte, R10**: tidy zaniża ofertę nawet o 64%, bo obejmuje tylko obserwowane kursy). Mediana liczona dzień po dniu (własny kalendarz/`stop_times` każdego dnia), potem mediana po dniach okna. Jednostka: odj./h (obie strony razem).
 
 - To jest **jakość rozkładu, nie wykonania**: metryka nie mówi, czy kursy naprawdę wyjechały (patrz "poza modelem" w §1). Na stronie zawsze podpisana "według rozkładu".
 - **Agregacja (T17, M2, ADR-0006):** mediana po przystankach potwierdzona jako odporna dla autobusów (ρ = 0,965/0,939 wobec udziału przystanków ≥ 4/6 odj./h, 16 miast), ale **niepewna dla tramwajów** (ρ = −0,155 — sieci tramwajowe są mniejsze i gęstsze, mediana i próg udziału dają praktycznie niepowiązane rankingi). Mediana zostaje jedyną publikowaną liczbą, ale ranking W12 tramwajów ma jawną adnotację niepewności metodycznej (nie status jakości danych) — forma prezentacji do ustalenia z designem w M5, propozycja R10: mapa (kolor odcinka/przystanku), nie surowa tabela rankingu.
@@ -150,6 +158,28 @@ Mediana po przystankach w obszarze miasta z liczby **rozkładowych** odjazdów n
 ### 4.4 Wskaźnik złożony (v2, nie v1)
 
 Jeśli powstanie: rangi percentylowe wymiarów, jawne wagi, **test wrażliwości na wagi** (losowe wagi, stabilność rang Spearmana), i osobna decyzja autora. Do tego czasu strona pokazuje wymiary obok siebie i nie sumuje ich w jedną liczbę.
+
+### 4.5 Przewidywalność (W7, propozycja, ADR-0008)
+
+Dla każdej komórki odcinek × pasmo z ≥ `predictability.min_obs_per_segment` obserwacjami i długością ≥ `min_length_m`: `r = P85(T) / P50(T)` (T = `seg_time_s`, wszystkie dni ważne razem, czyli zmienność kurs do kursu i dzień do dnia). Wartość miasta: mediana `r` ważona długością odcinka; mniej = lepiej. Podpis: „w 1 na 7 przejazdów jedziesz o X% dłużej niż zwykle”.
+
+**Warunek wejścia do rankingu:** FA-18 (odrzucenie odcinków < 2 km/h) tłumi zmienność (TI pokazuje 54–80% amplitudy dziennej surowego GPS, `docs/12`). Test: ranking W7 z TI vs ten sam wskaźnik z niezależnego estymatora z surowego GPS (`scripts/verify_family_a/`, 4 miasta). ρ ≥ 0,9 → wymiar rankingowy. ρ < 0,9 → tylko informacja na stronie miasta, z adnotacją. Wynik zapisać w ADR-0008.
+
+### 4.6 Tydzień jak plan lekcji (informacja, ADR-0008)
+
+Siatka na stronie miasta: kolumny pon–pt, wiersze godziny h06–h21. Komórka = **kara godziny** względem odniesienia miasta, liczona jak W3 (sparowanie po odcinkach): `ΣT / Σ(L / v_ref) − 1` po obserwacjach z danego dnia tygodnia i godziny, ze wszystkich dni ważnych edycji. `v_ref` jak w W3 (pasma `peak_penalty.ref_bands`). Komórka z < `week_grid.min_days_per_cell` dniami ważnymi jest oznaczona (szrafowanie). Bez rankingu; porównanie między miastami tylko jako zestaw siatek obok siebie.
+
+Prototyp (`scripts/week_grid.py`, `reports/week_grid/<miasto>.png`) liczy wersję **niesparowaną** z `day_stats` (`ΣL/ΣT` godziny względem `ΣL/ΣT` godzin odniesienia). Wersja produkcyjna wymaga sum W3 per dzień × godzina w `ti daystats` (nowe `kind: w3_hour`). Prototyp na oknie 09-01…12-02: najgorsza komórka w 15 z 16 miast to 15:00–17:00 (od −10% w Pradze do −27% w Nikozji, piątek 15:00); w Rzymie wtorek 08:00 (−17%).
+
+### 4.7 Treści strony miasta poza wymiarami (informacja, ADR-0008)
+
+| treść | definicja | uwagi |
+|---|---|---|
+| przyrost opóźnienia na km (linia) | nachylenie mediany `delay_s` wzdłuż `shape_dist_m` dla kursów linii; plus odcinki o największym przyroście | narracja „gdzie miasto zabiera czas tramwajowi/autobusowi”, nie ranking przewoźników; bez linii z < `mode_min` danych |
+| najwolniejsze ulice | odcinki W4 (pasmo, `q = ok`) zagregowane do nazwy ulicy z OSM (`name` drogi, do której dopasowana jest geometria odcinka), `ΣL/ΣT` po ulicy, ulica ≥ 300 m odcinków | rozszerza W8; nazwy OSM (ODbL) w atrybucji |
+| szybciej pieszo / rowerem | odcinki `q = ok`, `L ≥ 300 m`, z medianą prędkości < 5 km/h (pieszo) lub < 15 km/h (rower) w paśmie | prędkość komunikacyjna zawiera postoje (§8 pkt 3): porównanie z pieszym jest uczciwe tylko z tą adnotacją |
+| animacja godzina po godzinie | mapa odcinków W4 dla h06…h21 (16 klatek), suwak lub odtwarzanie | wymaga pól godzinowych w kaflach (`docs/04` §4); `prefers-reduced-motion`: sam suwak |
+| pojazdogodziny stracone (W3a) | §3 | „korki kosztują miasto N pojazdów w szczycie” |
 
 ## 5. Klasy prędkości
 
@@ -210,6 +240,8 @@ mode_min: {routes: 3, segments: 50}
 
 ## 7. Dni anomalne
 
+Statyka dnia: dzień jest nieważny (`static_not_valid`, ADR-0008), gdy statyka zapisana dla dnia D ma mniej niż `day_gate.min_active_static_trips` kursów aktywnych w D według `calendar`/`calendar_dates` (Poznań: operator publikuje rozkład 1–2 dni przed wejściem w życie; 5 z 5 sprawdzonych dni miało 0 aktywnych kursów, a 3 takie dni przechodziły `low_trip_count`).
+
 Automatyczna detekcja, żeby nie polegać wyłącznie na kalendarzu: dzień anomalny, gdy liczba kursów w tidy (lub na godzinę) spada poniżej `anomaly_min_trip_ratio` mediany tego samego `day_type` (**kryterium obowiązkowe**: `docs/sensitivity-report.md` §3.2 pokazuje dni, w których statyka nie pasuje do części kursów RT, `crossing_rate` i udział `ok` wyglądają zdrowo, a W1 miasta jest zawyżony nawet o 40%, np. Poznań 10.09: 27,3 wobec 19,5 km/h), gdy nagranie ma dużą lukę w paśmie albo gdy prędkość miasta odbiega o więcej niż 10% (`anomaly.speed_max_dev_share`) od mediany dni (decyzja autora 2026-10-06; wcześniejsze „3 MAD" dawało ±0,8% w Łodzi i odrzucało zwykłe dni). Detekcja zwraca powód; lista dni idzie do manifestu.
 
 ## 8. Ograniczenia widoczne przy wynikach
@@ -222,7 +254,9 @@ Automatyczna detekcja, żeby nie polegać wyłącznie na kalendarzu: dzień anom
 6. **Wakacje.** Dane sprzed 2026-09-01 mają rzadszą ofertę; pilotaż używa okna szkolnego.
 7. **Metoda ma wersję.** Wyniki z różnych `method_version` nie są porównywalne.
 8. **Wymiary nie są sumowane.** Wysokie miejsce w jednym wymiarze nie oznacza dobrej jakości ogółem; strona nie podaje jednej oceny miasta (v1).
-9. **Oferta (W12) to rozkład**, nie wykonanie kursów.
+9. **Oferta (W12) to rozkład**, nie wykonanie kursów; zasięg 400 m w linii prostej (bez barier).
+10. **Waga = pojazdo-kilometry**, nie pasażerowie (brak danych o napełnieniu).
+11. **Nikozja poza rankingiem pilotażu** (ADR-0008): rekonstrukcja zawyża jej prędkość o 5,9%.
 
 ## 9. Test czułości (M2)
 
