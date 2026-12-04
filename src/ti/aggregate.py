@@ -60,7 +60,9 @@ def reference_day_l0(city: str, from_date: str, to_date: str, columns: list[str]
         if not (from_date <= date <= to_date) or date in holi:
             continue
         d = apply_config_bands(pd.read_parquet(f, columns=columns))
-        frames.append(d[(d.day_type == "WEEKDAY") & d.in_area & d["mode"].isin(("bus", "tram"))])
+        d = d[(d.day_type == "WEEKDAY") & d.in_area & d["mode"].isin(("bus", "tram"))]
+        if len(d):  # an empty day has no `band` column (apply_config_bands skips it): Turin
+            frames.append(d)
     if not frames:
         return pd.DataFrame()
     return _tag_ok(concat_categorical(frames))

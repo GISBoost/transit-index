@@ -76,6 +76,7 @@ def test_reference_day_l0_filters_weekday_and_holiday(tmp_path, monkeypatch):
     pd.DataFrame([_l0_row(service_date="2026-09-28", seg_id="X>Y", mode="other")]).to_parquet(tmp_path / "obs" / "testcity" / "2026-09-28.parquet")
     monkeypatch.setattr(aggregate, "holidays", config.holidays)
 
+    pd.DataFrame([_l0_row(service_date="2026-09-29")]).iloc[0:0].to_parquet(tmp_path / "obs" / "testcity" / "2026-09-29.parquet")  # empty day (Turin)
     out = aggregate.reference_day_l0("testcity", "2026-09-01", "2026-12-01")
     assert set(out.service_date.astype(str)) == {"2026-09-24"}  # not Saturday, not out-of-area, not the holiday
     # milestone-reviewer M2 finding: metro/rail ("other") must not leak into segment_stats/segments.parquet
