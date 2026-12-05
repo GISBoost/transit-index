@@ -21,7 +21,13 @@ Commity lokalne (niewypchnięte): `6b7dbda`, `8be767a`, `7939485`, `b1a36d4`, `c
   - Pliki Poznania: `week.json`, `streets.json` (najkrótsza ulica w top-10: 1 486 m), kafle z `v_h06…v_h21` (1 648 z 1 710 odcinków), `lines.csv` z `delay_growth_s_per_km` (140 linii), W12 udział z siatki z release'u (street 80,7%), W7 z L1 = 1,242 (6 577 komórek).
   - **W10 nowa vs stara** (Poznań, te same 6 ważnych dni, all_day): street 73,2 vs 73,7% (n 717 487 vs 914 775), bus 70,7 vs 70,7%, tram 80,1 vs 77,8% (n 190 846 vs 386 559). Korelacji rang i liczby miast `limited` w W10 nie da się policzyć na 2 miastach: to część pełnego przebiegu (pkt 10).
 - **W7 na prawdziwych danych nie sprawdzone lokalnie:** lokalne L1 sprzed ADR-0008 (bez `t_pq`), L0 przeniesione na G:. Sprawdzi to próba na Actions.
-- **Czeka:** powtórzenie próby dla Łodzi po poprawce (push + dispatch za zgodą autora); po 18.12 pełny przebieg i `ti-1.0` (pkt 10).
+- **Powtórka (run 47517518033, `c404bcc`, Łódź + Poznań):** wszystkie joby zielone.
+  - Łódź: geometria 2 287/2 287 odcinków, kafle z `v_hNN` (2 213), `lines.csv` z `delay_growth_s_per_km` (107 linii), `week.json`.
+  - Łódź W12 (NSP): street 81,9%, bus 72,1%, tram 54,4% (zgodne z pomiarem lokalnym 79,6–81,6%). W7: street 1,245 (8 547 komórek), bus 1,237, tram 1,283.
+  - Łódź 14 ważnych dni z 20 → `excluded` (`too_few_days` w 20-dniowym oknie próby), więc rankingi (w tym W7) nie powstały; W7 w rankingu sprawdzi pełny przebieg.
+  - `ti streets` dla Łodzi: Overpass HTTP 502 (krok `continue-on-error`), brak `streets.json` Łodzi w tej próbie.
+  - Błąd znaleziony: manifest bez `population_attribution`, bo job `gate` sprawdzał plik siatki, którego tam nie ma. Poprawka (lokalnie): atrybucja wynika z wartości W12 w `day_stats`, z testem.
+- **Czeka:** po 18.12 pełny przebieg i `ti-1.0` (pkt 10).
 - **Testy:** 88 przechodzi, 2 pominięte (`-m "not network"`).
 
 ## Przegląd wymiarów i decyzje autora (2026-12-04)

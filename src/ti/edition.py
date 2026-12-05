@@ -485,7 +485,8 @@ def build_manifest(results: dict[str, dict], edition: str, method_version: str, 
                 entry[k] = a[k]
         if a.get("osm"):
             entry["osm_attribution"] = att["osm_attribution"]
-        if (DATA / "population" / f"{city}.parquet").exists():  # W12 grid present (ADR-0008 #5)
+        ds = c.get("ds")
+        if ds is not None and ds.loc[ds.kind == "w12_pop", "value"].notna().any():  # W12 share used a population grid (ADR-0008 #5)
             pop = att["population"]
             entry["population_attribution"] = pop.get(cities()[city]["country"], pop["default"])["attribution"]
         man_cities.append({"city": city, "status": c["status"], "n_valid_days": len(valid), "n_input_files": n_files,

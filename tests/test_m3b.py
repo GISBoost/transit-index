@@ -151,6 +151,10 @@ def test_w12_share_ranked_only_for_census_grid_countries():
     edition.validate({"edition": "2026-pilot", "method_version": "m", "generated_at": "2026-12-05T00:00:00Z", "rankings": rankings, "excluded": []}, "ranking")
     svc = next(r for r in rankings if r["id"] == "street_service")
     assert [e["city"] for e in svc["entries"]] == [pl]  # GHSL city: share is information only
+    man, _ = edition.build_manifest(res, "2026-pilot", "m", "2026-09-01", "2026-12-18", "2026-09-27", "2026-12-05T00:00:00Z")
+    edition.validate(man, "edition_manifest")
+    att = {m["city"]: m["attributions"][0].get("population_attribution") for m in man["cities"]}
+    assert att[pl].startswith("Ludność: GUS") and att[other].startswith("Population:")  # from day_stats, not from a local grid file
     w7 = [r for r in rankings if r["dimension"] == "predictability"]
     assert w7 and all(r["uncertainty"]["method"].startswith("bootstrap po kom") and r["sort"] == "asc" for r in w7)
 
