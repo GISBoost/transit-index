@@ -128,6 +128,14 @@ def build_segment_stats(l0: pd.DataFrame) -> pd.DataFrame:
     ).reset_index().rename(columns={"cell_band": "band"})
     stats["delay_growth_s_per_km"] = (stats.pop("_sc_d") / (stats["_sc_l"] / 1000.0)).where(stats["_sc_l"] > 0)
     stats = stats.drop(columns="_sc_l")
+    # hourly cells h06..h21 (map animation, docs/03 §4.7; tiles carry v_hNN for q = ok only)
+    hr = b[b.cell_band == "all_day"]
+    hs = hr.groupby(["seg_id", "hour"], observed=True).agg(
+        n_obs=("seg_time_s", "size"), n_days=("service_date", "nunique"), n_trips=("trip_id", "nunique"),
+        v_p50=("speed_kmh", "median"), sum_dist_m=("seg_dist_m", "sum"), sum_time_s=("seg_time_s", "sum"),
+        length_m=("seg_dist_m", "median")).reset_index()
+    hs["band"] = hs.pop("hour").map(lambda h: f"h{int(h):02d}")
+    stats = pd.concat([stats, hs], ignore_index=True)
     stats["day_type"] = "WEEKDAY"
 
     ff = mr.free_flow_kmh(l0)  # per seg_id, across all bands (docs/03 §3 "Dlaczego kara szczytu..."): diagnostic only

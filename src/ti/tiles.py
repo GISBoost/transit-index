@@ -18,6 +18,7 @@ from .config import geometry_cfg
 from .paths import DATA, ROOT
 
 BANDS = {"am": "am_peak", "mid": "midday", "pm": "pm_peak", "eve": "evening"}
+HOURS = range(6, 22)
 
 
 def _num(x, nd):
@@ -63,6 +64,10 @@ def build_features(stats: pd.DataFrame, dim: pd.DataFrame, geom: dict, names: di
             r = by[band].loc[sid] if band in by and sid in by[band].index else None
             p[f"v_{short}"] = _num(r.v_p50, nd) if r is not None and r.q != "none" else None
             p[f"q_{short}"] = str(r.q) if r is not None else "none"
+        for h in HOURS:  # hourly speeds for the map animation: only cells with q = ok (missing = no data)
+            r = by[f"h{h:02d}"].loc[sid] if f"h{h:02d}" in by and sid in by[f"h{h:02d}"].index else None
+            if r is not None and r.q == "ok":
+                p[f"v_h{h:02d}"] = _num(r.v_p50, nd)
         feats.append({"type": "Feature", "geometry": {"type": "LineString", "coordinates": np.round(coords, cd).tolist()},
                       "properties": p})
     return feats, {"segments_no_geometry": no_geom, "stop_names_missing": no_name,

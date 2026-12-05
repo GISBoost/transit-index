@@ -235,3 +235,23 @@ def test_tippecanoe_missing_gives_clear_error(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="tippecanoe not found"):
         T.tippecanoe(tmp_path / "in.geojson.gz", tmp_path / "out.pmtiles")
     assert not (tmp_path / "out.pmtiles").exists()
+
+
+def test_hourly_tile_fields_only_for_ok_hours(geom_store):
+    """M4 after ADR-0008: v_h06..v_h21 for the map animation, present only where the hour has q = ok."""
+    stats, dim = _l1()
+    hrs = pd.DataFrame([{**stats.iloc[0].to_dict(), "band": "h08", "v_p50": 11.04, "q": "ok"},
+                        {**stats.iloc[0].to_dict(), "band": "h17", "v_p50": 9.0, "q": "thin"}])
+    geom = {"A>B": ("shape", np.array([[20.0, 52.0], [20.01, 52.0]]))}
+    feats, _ = T.build_features(pd.concat([stats, hrs], ignore_index=True), dim, geom, {"A": "a", "B": "b"})
+    p = feats[0]["properties"]
+    jsonschema.validate(feats[0], FEATURE_SCHEMA)
+    assert p["v_h08"] == 11.0 and "v_h17" not in p and not any(k.startswith("v_h") and k != "v_h08" for k in p)
+
+
+def test_l1_has_hourly_cells():
+    import ti.aggregate as A
+    from test_m3_gate import _l0
+
+    s = A.build_segment_stats(_l0(n_days=3))
+    assert {f"h{h:02d}" for h in range(6, 22)} <= set(s.band) and set(s.q.dropna()) <= {"ok", "thin", "none"}
