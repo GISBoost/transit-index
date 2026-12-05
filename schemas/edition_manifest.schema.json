@@ -219,6 +219,10 @@
                 },
                 "osm_attribution": {
                   "type": "string"
+                },
+                "population_attribution": {
+                  "type": "string",
+                  "description": "źródło siatki ludności W12 (ADR-0008): GUS NSP 2021 dla PL, JRC GHSL dla pozostałych"
                 }
               }
             }

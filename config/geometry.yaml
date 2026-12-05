@@ -30,7 +30,7 @@ streets:
             motorway_link, trunk_link, primary_link, secondary_link, tertiary_link, busway, pedestrian]
   buffer_m: 20
   min_overlap_share: 0.6
-  min_street_length_m: 300       # a street needs >= this length of matched q=ok segments to be listed
+  min_street_length_m: 1000      # a street needs >= this length of matched q=ok segments to be listed
   top_n: 10
   slower_than: {walk_kmh: 5, bike_kmh: 15}   # docs/03 §4.7 "szybciej pieszo / rowerem"
   min_segment_length_m: 300

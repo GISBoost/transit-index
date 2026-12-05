@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import uncertainty
 from .config import metrics_cfg
 from .paths import DATA, mr
 
@@ -33,10 +34,11 @@ def load_l1(city: str, edition: str) -> tuple[pd.DataFrame, pd.DataFrame] | None
     return pd.read_parquet(s), pd.read_parquet(g)
 
 
-def predictability(stats: pd.DataFrame) -> dict | None:
+def predictability(stats: pd.DataFrame, key: str = "w7") -> dict | None:
     """W7 (docs/03 §4.5) from L1: length-weighted median of t_pq / t_p50 over segment x named band
-    cells; same cells and value as `mr.predictability_ratio` on the pooled rows. None for L1 files
-    written before ADR-0008 (no t_pq column)."""
+    cells; same cells and value as `mr.predictability_ratio` on the pooled rows, with a bootstrap
+    interval over cells and n_days = most days behind one cell. None for L1 files written before
+    ADR-0008 (no t_pq column)."""
     if "t_pq" not in stats.columns:
         return None
     p = metrics_cfg()["predictability"]
@@ -44,10 +46,13 @@ def predictability(stats: pd.DataFrame) -> dict | None:
               & (stats.length_m >= p["min_length_m"]) & (stats.t_p50 > 0)]
     if c.empty:
         return None
-    return {"value": round(float(mr.weighted_median(c.t_pq / c.t_p50, c.length_m)), 4), "n_cells": int(len(c))}
+    r = c.t_pq / c.t_p50
+    lo, hi = uncertainty.bootstrap_weighted_median(r.to_numpy(), c.length_m.to_numpy(), key)
+    return {"value": round(float(mr.weighted_median(r, c.length_m)), 4), "n_cells": int(len(c)), "n_days": int(c.n_days.max()),
+            "ci_low": lo, "ci_high": hi}
 
 
-def compute(stats: pd.DataFrame, dim: pd.DataFrame) -> dict:
+def compute(stats: pd.DataFrame, dim: pd.DataFrame, city: str = "") -> dict:
     """{mode: {"coverage": {band: share|None}, "n_routes", "n_ok_segments", "passes_mode_min"}}.
     Mode = `primary_mode` of the segment (the mode with most observations on it)."""
     mm = metrics_cfg()["mode_min"]
@@ -70,13 +75,13 @@ def compute(stats: pd.DataFrame, dim: pd.DataFrame) -> dict:
         n_routes, n_ok = len(routes), int(len(ok_all))
         out[mode] = {"coverage": cov, "n_routes": n_routes, "n_ok_segments": n_ok,
                      "passes_mode_min": n_routes >= mm["routes"] and n_ok >= mm["segments"],
-                     "predictability": predictability(stats[stats.seg_id.isin(seg_len.index)])}
+                     "predictability": predictability(stats[stats.seg_id.isin(seg_len.index)], f"{city}|predictability|{mode}")}
     return out
 
 
 def for_city(city: str, edition: str) -> dict | None:
     l1 = load_l1(city, edition)
-    return compute(*l1) if l1 else None
+    return compute(*l1, city) if l1 else None
 
 
 def path_hint(city: str, edition: str) -> Path:

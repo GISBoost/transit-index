@@ -40,6 +40,7 @@ def _dimensions() -> dict:
         "punctuality": ("Punktualność (udział przyjazdów o czasie)", "%", "desc", BANDS, ("street", "bus", "tram")),
         "regularity": ("Regularność (nadmiar czasu oczekiwania, EWT)", "min", "asc", BANDS, ("street", "bus", "tram")),
         "service": ("Oferta (udział mieszkańców przy przystanku z częstymi odjazdami, według rozkładu)", "%", "desc", (svc_band,), ("street", "bus", "tram")),
+        "predictability": ("Przewidywalność (rozrzut czasu przejazdu P85/P50)", "ratio", "asc", ("all_day",), ("street", "bus", "tram")),
     }
 
 
@@ -126,6 +127,8 @@ def _entry_notes(cfg: dict, c: dict, dim: str, mode: str, v: dict, entry_status:
         notes.append(f"Mała próba w tym wymiarze (n < {dg['min_obs'][dim]})")
     if dim == "service":
         notes.append("Według rozkładu jazdy, nie wykonania kursów")
+    if dim == "predictability":
+        notes.append("Z L1: wszystkie dni robocze okna, bez bramki dnia; n = komórki odcinek × pasmo")
     if dim == "peak_penalty":
         notes.append("Ranking poranny jest mniej stabilny niż popołudniowy (docs/sensitivity-report.md)")
     for d in gate.known_defects(c["city"]):
@@ -137,7 +140,17 @@ def _entry_notes(cfg: dict, c: dict, dim: str, mode: str, v: dict, entry_status:
     return notes
 
 
-ID_NAME = {"speed": "speed", "peak_penalty": "peak_penalty", "punctuality": "punctuality", "regularity": "ewt", "service": "service"}
+ID_NAME = {"speed": "speed", "peak_penalty": "peak_penalty", "punctuality": "punctuality", "regularity": "ewt", "service": "service",
+           "predictability": "predictability"}
+UNCERTAINTY_METHOD = {"predictability": "bootstrap po komórkach odcinek × pasmo (bez zmienności między dniami)"}
+
+
+def predictability_value(c: dict, mode: str) -> dict | None:
+    """W7 entry value from L1 (ADR-0008 #6): one pooled value per city x mode, no per-day split."""
+    w7 = c["l1"][mode].get("predictability") if c["l1"] else None
+    if w7 is None:
+        return None
+    return {"value": w7["value"], "ci_low": w7["ci_low"], "ci_high": w7["ci_high"], "n_obs": w7["n_cells"], "n_days": w7["n_days"]}
 
 
 def ranking_id(dim: str, mode: str, band: str) -> str:
@@ -163,7 +176,12 @@ def build_rankings(results: dict[str, dict], edition: str, cfg: dict | None = No
                         continue
                     if c["l1"] and not c["l1"][mode]["passes_mode_min"]:
                         continue
-                    v = dimension_value(c["ds"], c["valid_dates"], city, dim, mode, band)
+                    if dim == "service" and cities()[city]["country"] not in cfg["service_coverage"]["ranked_countries"]:
+                        continue  # W12 share from GHSL: information only, not comparable with the census grid
+                    if dim == "predictability":
+                        v = predictability_value(c, mode)
+                    else:
+                        v = dimension_value(c["ds"], c["valid_dates"], city, dim, mode, band)
                     if v is not None:
                         vals[city] = v
                 if not vals:
@@ -193,7 +211,7 @@ def build_rankings(results: dict[str, dict], edition: str, cfg: dict | None = No
                 rankings.append({
                     "id": ranking_id(dim, mode, band), "dimension": dim, "mode": mode,
                     "metric": f"{name}, {MODE_LABEL[mode]}", "unit": unit, "band": band, "day_type": DAY_TYPE, "sort": sort,
-                    "uncertainty": {"method": "bootstrap po dniach", "n_resamples": cfg["bootstrap"]["n_resamples"], "interval": cfg["bootstrap"]["interval"]},
+                    "uncertainty": {"method": UNCERTAINTY_METHOD.get(dim, "bootstrap po dniach"), "n_resamples": cfg["bootstrap"]["n_resamples"], "interval": cfg["bootstrap"]["interval"]},
                     "entries": entries,
                 })
     return rankings, dimstat
@@ -467,6 +485,9 @@ def build_manifest(results: dict[str, dict], edition: str, method_version: str, 
                 entry[k] = a[k]
         if a.get("osm"):
             entry["osm_attribution"] = att["osm_attribution"]
+        if (DATA / "population" / f"{city}.parquet").exists():  # W12 grid present (ADR-0008 #5)
+            pop = att["population"]
+            entry["population_attribution"] = pop.get(cities()[city]["country"], pop["default"])["attribution"]
         man_cities.append({"city": city, "status": c["status"], "n_valid_days": len(valid), "n_input_files": n_files,
                            "inputs_sha256": _sha("\n".join(lines)), "excluded_days": [{"date": d["date"], "reason": d["reason"]} for d in c["days"]["days"] if not d["valid"]],
                            "attributions": [entry]})

@@ -84,7 +84,7 @@ Jesteś agentem M3. Przeczytaj CLAUDE.md, docs/03 (sekcje 6-7), docs/05 i schema
 2. [x] W10 tylko dla obsługi rzadkiej; korelacja rang z poprzednią wersją i liczba miast `limited` w wymiarze;
 3. [x] W3a (pojazdogodziny stracone, równoważnik floty) w `summary.json`;
 4. [x] W1 w klasach rozstawu przystanków (informacja);
-5. [ ] (czeka na siatkę ludności) W12 jako udział mieszkańców (siatka ludności: wybór źródła, licencja w `docs/licenses.md`, pobranie dla 16 wielokątów), stara mediana jako informacja;
+5. [x] (siatki: NSP 2021 PL, GHSL reszta; ranking tylko PL; release `population-grid` czeka na zgodę) W12 jako udział mieszkańców (siatka ludności: wybór źródła, licencja w `docs/licenses.md`, pobranie dla 16 wielokątów), stara mediana jako informacja;
 6. [x] W7 i test tłumienia FA-18 (`scripts/verify_family_a/`); wynik i decyzja (ranking albo informacja) dopisane do ADR-0008;
 7. [x] `kind: w3_hour` w `ti daystats` (dzień × godzina) i `week.json` per miasto dla siatki tygodnia (`docs/03` §4.6);
 8. [x] przyrost opóźnienia na km per linia i najwolniejsze ulice (`docs/03` §4.7); dopasowanie odcinków do nazw ulic OSM;

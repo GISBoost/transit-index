@@ -5,7 +5,8 @@ name: Edition (ingest -> L1 -> day stats -> metrics, geometry, streets -> gate)
 # PMTiles) + `ti streets` (OSM names via Overpass), stateless runner: the whole window is re-downloaded
 # each run; then one `ti gate` job that writes ranking/quality/manifest/summary/week/lines.
 # Output is a workflow artifact `edition-<edition>` (data/ is never versioned, CLAUDE.md).
-# W12 population share needs data/population/<city>.parquet, which is not on the runner yet (ADR-0008).
+# W12 population share reads data/population/<city>.parquet (scripts/population_grid.py, built locally from
+# NSP 2021 / GHSL), downloaded from the repo release `population-grid`; without it W12 share is None.
 # Runner caveat: 7 GB RAM; Warszawa's daystats peaked at ~4-5 GB locally.
 
 on:
@@ -66,6 +67,10 @@ jobs:
           tail -n +$((n+1)) reports/m1/ingest_report.jsonl > "data/editions/_frag/${{ matrix.city }}.jsonl"
       - name: L1
         run: ti aggregate --city "${{ matrix.city }}" --from "${{ inputs.start }}" --to "${{ inputs.end }}" --edition "${{ inputs.edition }}"
+      - name: Population grid (W12, ADR-0008)
+        continue-on-error: true  # missing grid -> W12 population share is None, the rest of the edition is unaffected
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download population-grid --repo "${{ github.repository }}" --pattern "${{ matrix.city }}.parquet" --dir data/population
       - name: Day statistics
         run: |
           free -m | head -2

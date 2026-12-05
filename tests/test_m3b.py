@@ -111,6 +111,63 @@ def test_w7_from_l1_equals_reference_on_pooled_rows():
     ref, n = mr.predictability_ratio(l0.assign(seg_status="ok"), p["upper_q"], p["min_obs_per_segment"], p["min_length_m"])
     got = coverage.predictability(aggregate.build_segment_stats(l0))
     assert n > 0 and got["n_cells"] == n and got["value"] == pytest.approx(ref, abs=1e-4) and ref > 1
+    assert got["ci_low"] <= got["value"] <= got["ci_high"] and got["n_days"] == 6
+
+
+def test_w7_cell_bootstrap_and_ranking_entry():
+    import numpy as np
+
+    import ti.edition as edition
+    import ti.uncertainty as unc
+    from ti.paths import mr
+
+    v, w = np.array([1.1, 1.2, 1.3, 1.4, 1.5]), np.array([100.0, 100.0, 100.0, 100.0, 100.0])
+    assert mr.weighted_median(pd.Series(v), pd.Series(w)) == 1.3
+    lo, hi = unc.bootstrap_weighted_median(v, w, "k")
+    assert 1.1 <= lo <= 1.3 <= hi <= 1.5
+    assert unc.bootstrap_weighted_median(v, w, "k") == (lo, hi)  # seeded
+    assert unc.bootstrap_weighted_median(np.array([1.2]), np.array([1.0]), "k") == (None, None)
+    c = {"l1": {"bus": {"predictability": {"value": 1.3, "ci_low": lo, "ci_high": hi, "n_cells": 5, "n_days": 3}}}}
+    assert edition.predictability_value(c, "bus") == {"value": 1.3, "ci_low": lo, "ci_high": hi, "n_obs": 5, "n_days": 3}
+    assert edition.predictability_value({"l1": None}, "bus") is None
+    assert edition.ranking_id("predictability", "tram", "all_day") == "tram_predictability"
+
+
+def test_w12_share_ranked_only_for_census_grid_countries():
+    import ti.daystats as daystats
+    import ti.edition as edition
+    from ti.config import cities
+    from test_m3_gate import _synthetic_results
+
+    pl = next(c for c, v in cities().items() if v["country"] in CFG["service_coverage"]["ranked_countries"] and v["tier"] == "candidate")
+    other = next(c for c, v in cities().items() if v["country"] not in CFG["service_coverage"]["ranked_countries"] and v["tier"] == "candidate")
+    res = _synthetic_results({pl: "ranked", other: "ranked"})
+    for c in res.values():
+        w12 = {d: {"street": (float("nan"), 1, 0.6), "bus": (4.0, 10, 0.5)} for d in c["valid_dates"]}
+        c["ds"] = pd.concat([c["ds"], daystats.compute(pd.DataFrame(), None, w12)], ignore_index=True)
+        for m in c["l1"].values():
+            m["predictability"] = {"value": 1.3, "ci_low": 1.25, "ci_high": 1.35, "n_cells": 50, "n_days": 8}
+    rankings, _ = edition.build_rankings(res, "2026-pilot")
+    edition.validate({"edition": "2026-pilot", "method_version": "m", "generated_at": "2026-12-05T00:00:00Z", "rankings": rankings, "excluded": []}, "ranking")
+    svc = next(r for r in rankings if r["id"] == "street_service")
+    assert [e["city"] for e in svc["entries"]] == [pl]  # GHSL city: share is information only
+    w7 = [r for r in rankings if r["dimension"] == "predictability"]
+    assert w7 and all(r["uncertainty"]["method"].startswith("bootstrap po kom") and r["sort"] == "asc" for r in w7)
+
+
+def test_population_grid_points_inside_polygon_and_positive():
+    import importlib.util
+    from pathlib import Path
+
+    from shapely.geometry import box
+
+    spec = importlib.util.spec_from_file_location("pg", Path(__file__).parents[1] / "scripts" / "population_grid.py")
+    pg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pg)
+    df = pd.DataFrame({"x": [19.45, 19.46, 19.47, 20.5], "y": [51.75, 51.76, 51.77, 51.75], "pop": [100, 0, -200, 50]})
+    out = pg.to_points(df, "x", "y", 4326, box(19.4, 51.7, 19.5, 51.8))
+    assert list(out.columns) == ["lon", "lat", "pop"]
+    assert out["pop"].tolist() == [100.0]  # zero, nodata (<0) and outside dropped
 
 
 def test_w12_population_share_and_ranking_value():
@@ -167,6 +224,7 @@ def test_streets_match_and_summary():
     from ti.config import geometry_cfg
 
     c = geometry_cfg()["streets"]
+    L = c["min_street_length_m"]  # matched length of `a` as stored in L1 (the geometry above only drives matching)
     segs = gpd.GeoDataFrame({"seg_id": ["a", "b", "c"]}, geometry=[LineString([(0, 0), (500, 0)]), LineString([(0, 300), (400, 300)]),
                                                                    LineString([(0, 0), (0, 300)])], crs=3857)
     ways = gpd.GeoDataFrame({"name": ["Main", "Main", "Side"]}, geometry=[LineString([(-10, 5), (260, 5)]), LineString([(250, 5), (600, 5)]),
@@ -174,8 +232,10 @@ def test_streets_match_and_summary():
     m = streets.match(segs, ways, c["buffer_m"], c["min_overlap_share"])
     assert m.to_dict() == {"a": "Main"}  # b: 'Side' covers only ~1/4 of it; c: crosses, no dominant name
     stats = pd.DataFrame({"seg_id": ["a", "a"], "band": ["all_day", "pm_peak"], "q": ["ok", "ok"], "sum_dist_m": [5000.0, 5000.0],
-                          "sum_time_s": [3600.0, 7200.0], "length_m": [500.0, 500.0], "n_obs": [10, 10], "v_p50": [5.0, c["slower_than"]["walk_kmh"] - 1]})
+                          "sum_time_s": [3600.0, 7200.0], "length_m": [float(L), float(L)], "n_obs": [10, 10], "v_p50": [5.0, c["slower_than"]["walk_kmh"] - 1]})
     meta = pd.DataFrame({"from_name": ["X"], "to_name": ["Y"]}, index=["a"])
     s = streets.summarize(stats, m, meta)
-    assert s["streets"]["all_day"][0] == {"name": "Main", "speed_kmh": 5.0, "length_m": 500, "n_segments": 1, "n_obs": 10}
+    assert s["streets"]["all_day"][0] == {"name": "Main", "speed_kmh": 5.0, "length_m": L, "n_segments": 1, "n_obs": 10}
+    s = streets.summarize(stats.assign(length_m=L - 1.0), m, meta)
+    assert s["streets"]["all_day"] == []  # shorter than streets.min_street_length_m: not listed
     assert [x["seg_id"] for x in s["slower_than"]["walk"]] == ["a"] and s["slower_than"]["walk"][0]["street"] == "Main"

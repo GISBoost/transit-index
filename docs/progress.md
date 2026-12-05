@@ -4,12 +4,21 @@ Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na ko
 
 ## M3b: implementacja ADR-0008 (2026-12-05, w toku)
 
-Commity lokalne (niewypchnięte): `6b7dbda`, `8be767a`, `7939485`, `b1a36d4`, `ca51c08`; lista i zakres w ADR-0008 („Implementacja (M3b)”).
-- **Zrobione (punkty M3b 1–4, 6–9):** bramka `static_not_valid`, W10 tylko obsługa rzadka, W3a, W1 w klasach rozstawu, W7 z testem, `week.json`, przyrost opóźnienia per linia, `ti streets`, pola godzinowe `v_h06…v_h21` w L1 i kaflach, schematy addytywnie.
-- **Test W7 (wersja zastępcza, ok vs ok+stationary):** ρ = 1,000 na 16 miastach × 3 dniach, różnica ≤ 0,0014. Bez testu odcinków `gap`.
-- **Workflow edycji:** `ti metrics`, `ti geometry`, `ti streets` dodane; nie uruchomiony na Actions.
-- **Czeka:** siatka ludności dla W12 (pkt 5), decyzja o rankingu W7, próg `streets.min_street_length_m`, próba na Actions (Łódź + Poznań), pełny przebieg po 18.12 (pkt 10).
-- **Testy:** 85 przechodzi, 2 pominięte (`-m "not network"`).
+Commity lokalne (niewypchnięte): `6b7dbda`, `8be767a`, `7939485`, `b1a36d4`, `ca51c08`, `d5df3d9` i commit decyzji z 2026-12-05; zakres w ADR-0008 („Implementacja (M3b)”).
+- **Zrobione (punkty M3b 1–9):** bramka `static_not_valid`, W10 tylko obsługa rzadka, W3a, W1 w klasach rozstawu, W7, W12 udział mieszkańców, `week.json`, przyrost opóźnienia per linia, `ti streets`, pola `v_h06…v_h21` w L1 i kaflach, schematy addytywnie.
+- **Decyzje autora (2026-12-05):**
+  - W7 w rankingu (`<tryb>_predictability`, `ratio`, mniej = lepiej); niepewność z bootstrapu po komórkach odcinek × pasmo, bez zmienności między dniami. Test zastępczy (ok vs ok+stationary): ρ = 1,000, różnica ≤ 0,0014, bez odcinków `gap`.
+  - `streets.min_street_length_m`: 300 → 1000 m.
+  - W12: siatka GUS NSP 2021 250 m dla 6 miast PL, JRC GHSL GHS-POP R2023A 2020 (~100 m, CC BY 4.0) dla 10 pozostałych; **ranking udziału tylko między miastami PL**.
+- **Siatki ludności** (`scripts/population_grid.py`, `data/population/`, poza gitem):
+  - NSP vs GUS (`ludnosc_nsp_2021.xlsx`): Łódź 670 246 / 670 642, Warszawa 1 859 995 / 1 860 281, Kraków 801 069 / 800 653, Gdańsk 485 993 / 486 022, Poznań 547 521 / 546 859, Szczecin 396 203 / 396 168 (99,9–100,1%). Mapa punktów Łodzi obejrzana.
+  - GHSL vs NSP, ta sama statyka i dzień, W12 street: Łódź 71,3 / 81,6% (−10,3 pp), Warszawa −2,8, Kraków −7,1, Gdańsk −11,7, Szczecin −8,5 pp. Suma ludności zgodna (Łódź 670 066 / 670 246); różni się rozkład (korelacja w komórkach 1 km r = 0,83). Stąd ranking tylko PL.
+  - Sumy GHSL dla miast zagranicznych nie są sprawdzone ze spisami krajowymi.
+  - Poznań 2026-12-02: W12 = 0% w obu źródłach (statyka nieobowiązująca w tym dniu; bramka `static_not_valid` ten dzień odrzuca).
+- **Workflow:** `ti metrics`, `ti geometry`, `ti streets` i pobranie siatki z release'u `population-grid`; nie uruchomiony.
+- **W7 na prawdziwych danych nie sprawdzone lokalnie:** lokalne L1 sprzed ADR-0008 (bez `t_pq`), L0 przeniesione na G:. Sprawdzi to próba na Actions.
+- **Czeka na zgodę autora:** release `population-grid` (16 plików parquet), push `main`, próba na Actions (Łódź + Poznań, 02–28.11). Po 18.12: pełny przebieg i `ti-1.0` (pkt 10).
+- **Testy:** 88 przechodzi, 2 pominięte (`-m "not network"`).
 
 ## Przegląd wymiarów i decyzje autora (2026-12-04)
 

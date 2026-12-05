@@ -104,6 +104,15 @@ Nadal otwarte (przed publikacją, nie blokują M1–M6):
 - **Licencja:** ODbL 1.0, „© OpenStreetMap contributors”.
 - **Co trafia do wyników:** tylko nazwy ulic przypisane odcinkom w `<miasto>/streets.json` (pole `source`), bez geometrii OSM. Atrybucja OSM przy każdym mieście na stronie `/dane/` i na stronie miasta przy liście najwolniejszych ulic. Do decyzji przed publikacją: czy `streets.json` traktować jako bazę pochodną ODbL (podobnie jak geometria Warszawy, §4).
 
+### 4b. Siatka ludności dla W12 (ADR-0008 #5, decyzja autora 2026-12-05)
+
+| miasta | źródło | licencja | atrybucja |
+|---|---|---|---|
+| PL (6) | GUS, NSP 2021, siatka 250 m (`NSP2021_TOT_grid250m`, pole `TOT`), plik lokalny z geo.stat.gov.pl | dane publiczne GUS, ponowne wykorzystanie z podaniem źródła; nazwa licencji do potwierdzenia | „Ludność: GUS, NSP 2021, siatka 250 m” |
+| pozostałe (10) | JRC GHSL GHS-POP R2023A, epoka 2020, 3″ (`GHS_POP_E2020_GLOBE_R2023A_4326_3ss_V1_0`, 7 kafli) | **CC BY 4.0** (`copyright.txt` w katalogu JRC, sprawdzone 2026-12-05) | „Population: (c) European Union, GHSL GHS-POP R2023A (CC BY 4.0)” |
+
+Ranking W12 tylko dla miast PL (NSP); udział z GHSL jest informacją. Do wyników trafiają tylko udziały procentowe; punkty ludności (`data/population/<miasto>.parquet`) idą do release'u `population-grid` jako wejście workflow, z tą samą atrybucją. Teksty atrybucji: `config/attributions.yaml` (`population`), w manifeście pole `population_attribution`.
+
 ## 5. Do zrobienia przed publikacją
 
 - [ ] Otworzyć stronę licencji każdego źródła z pewnością innej niż wysoka i zapisać dosłowną nazwę licencji oraz wersję.

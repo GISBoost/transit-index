@@ -201,7 +201,8 @@
                 "peak_penalty",
                 "punctuality",
                 "regularity",
-                "service"
+                "service",
+                "predictability"
               ]
             },
             "additionalProperties": {

@@ -49,7 +49,10 @@ service: {band: midday, min_stop_departures: 1}
 # stop with >= min_departures_per_h scheduled departures/h in `band` (both directions, same-day static).
 # Read by metrics (service_population_share) and daystats (kind w12_pop). Population grid: data/population/<city>.parquet
 # (source to confirm, proposal: GHSL GHS-POP 100 m; a 1 km grid is too coarse for 400 m); without it the share is None.
-service_coverage: {band: midday, radius_m: 400, min_departures_per_h: 6}
+# ranked_countries: the W12 share is ranked only between cities whose grid is the census (NSP 2021, PL); GHSL
+# cities keep the share as information - GHSL gave 3-12 pp lower shares than NSP on the same PL city-days
+# (author decision 2026-12-05, docs/progress.md).
+service_coverage: {band: midday, radius_m: 400, min_departures_per_h: 6, ranked_countries: [PL]}
 
 # ADR-0008 (2026-12-04): W7 predictability (new 6th dimension, status: proposal until the FA-18
 # damping test passes). Value = length-weighted median over segment x band of P85(T)/P50(T).

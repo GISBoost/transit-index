@@ -3,6 +3,8 @@
 Every city value is a ratio of sums over days (`ΣL/ΣT`, `ΣT_peak/ΣT_expected`, `Σon_time/Σn`,
 pooled EWT), so the bootstrap works on per-day component sums: draw days with replacement, add up
 the components, apply the same statistic. W12 (a median of daily values) has its own resampler.
+W7 (length-weighted median over L1 cells, no per-day split) is resampled over cells (author
+decision 2026-12-05): its interval does not include day-to-day variation.
 Draw count, interval and seed come from `config/metrics.yaml` (`bootstrap`).
 """
 from __future__ import annotations
@@ -51,6 +53,19 @@ def bootstrap_median(values: np.ndarray, key: str) -> tuple[float | None, float 
     b = metrics_cfg()["bootstrap"]["n_resamples"]
     idx = _rng(key).integers(0, values.size, size=(b, values.size))
     return _interval(np.median(values[idx], axis=1))
+
+
+def bootstrap_weighted_median(values: np.ndarray, weights: np.ndarray, key: str) -> tuple[float | None, float | None]:
+    """Interval for a weighted median (same rule as `mr.weighted_median`) by drawing cells with replacement (W7)."""
+    order = np.argsort(values)
+    v, w = np.asarray(values, dtype=float)[order], np.asarray(weights, dtype=float)[order]
+    if v.size < 2:
+        return None, None
+    b = metrics_cfg()["bootstrap"]["n_resamples"]
+    counts = _rng(key).multinomial(v.size, np.full(v.size, 1.0 / v.size), size=b)  # (b, n) draws per cell, sorted order
+    cum = np.cumsum(counts * w, axis=1)
+    pos = np.array([np.searchsorted(c, c[-1] / 2.0) for c in cum])
+    return _interval(v[pos])
 
 
 def mark_indistinguishable(intervals: dict[str, tuple[float | None, float | None]]) -> dict[str, list[str]]:
