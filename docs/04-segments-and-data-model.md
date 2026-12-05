@@ -56,7 +56,7 @@ Wszystkie etapy są **idempotentne** (skrót zawartości w nazwie pliku; ponowny
 5. Uproszczenie do ok. 5 m dla zoomu ≥ 14. Kafle PMTiles (tippecanoe → `pmtiles convert`); kryterium akceptacji: żaden odcinek ≥ 200 m nie znika przy z14+.
 6. Na mapie oba kierunki rysuj z `line-offset`. Nie importuj kodu `family_a` (GPL); przelicz geometrię samodzielnie z danych.
 
-Właściwości kafli: `schemas/segment_feature.schema.json`. Prędkości w pasmach jako osobne pola (`v_all`, `v_am`, `v_mid`, `v_pm`, `v_eve`), kara szczytu `pen_pm`; szczegóły godzinowe (`hourly`) ładowane po kliknięciu, nie w kaflach.
+Właściwości kafli: `schemas/segment_feature.schema.json`. Prędkości w pasmach jako osobne pola (`v_all`, `v_am`, `v_mid`, `v_pm`, `v_eve`), kara szczytu `pen_pm`; od ADR-0008 także prędkości godzinowe `v_h06…v_h21` (mediana, tylko godziny z `q = ok`; L1 ma komórki `band = h06…h21`) dla animacji mapy (`docs/03` §4.7).
 
 ## 5. Układ plików
 
