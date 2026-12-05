@@ -1,10 +1,11 @@
-name: Edition (ingest -> L1 -> day stats -> gate)
+name: Edition (ingest -> L1 -> day stats -> metrics, geometry, streets -> gate)
 
 # Manual only (workflow_dispatch). Moves the slow, memory-bound steps off the author's machine:
-# per city `ti ingest` + `ti aggregate` + `ti daystats` (stateless runner: the whole window is
-# re-downloaded each run), then one `ti gate` job that writes ranking/quality/manifest/summary.
+# per city `ti ingest` + `ti aggregate` + `ti daystats` + `ti metrics` + `ti geometry` (segments.geojson.gz,
+# PMTiles) + `ti streets` (OSM names via Overpass), stateless runner: the whole window is re-downloaded
+# each run; then one `ti gate` job that writes ranking/quality/manifest/summary/week/lines.
 # Output is a workflow artifact `edition-<edition>` (data/ is never versioned, CLAUDE.md).
-# NOT here: `ti geometry` (tiles, needs ~8 GB of statics) and `ti metrics` stay local.
+# W12 population share needs data/population/<city>.parquet, which is not on the runner yet (ADR-0008).
 # Runner caveat: 7 GB RAM; Warszawa's daystats peaked at ~4-5 GB locally.
 
 on:
@@ -52,7 +53,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip, cache-dependency-path: pyproject.toml}
-      - run: pip install -e .
+      - name: Tools (tippecanoe, python deps)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tippecanoe
+          pip install -e ".[tiles]"
       - name: Ingest (release assets -> L0)
         run: |
           n=$(wc -l < reports/m1/ingest_report.jsonl)
@@ -67,6 +72,14 @@ jobs:
           # sampler: if the runner kills the step (OOM), the last lines show how far memory had climbed
           ( while true; do echo "mem $(date +%T) $(free -m | awk 'NR==2{print "used="$3" avail="$7}')"; sleep 10; done ) &
           ti daystats --city "${{ matrix.city }}" --from "${{ inputs.start }}" --to "${{ inputs.end }}" --edition "${{ inputs.edition }}"
+      - name: Metrics (M2 diagnostics per city)
+        continue-on-error: true  # loads the whole window of L0 at once (runner OOM risk on Warszawa/Rome); diagnostics only
+        run: ti metrics --from "${{ inputs.start }}" --to "${{ inputs.end }}" --cities "${{ matrix.city }}"
+      - name: Geometry and tiles
+        run: ti geometry --cities "${{ matrix.city }}" --edition "${{ inputs.edition }}" --from "${{ inputs.start }}" --to "${{ inputs.end }}"
+      - name: Streets (OSM names)
+        continue-on-error: true  # Overpass can be overloaded; the edition does not depend on it
+        run: ti streets --cities "${{ matrix.city }}" --edition "${{ inputs.edition }}"
       - name: Memory / disk (for the next run's planning)
         if: always()
         run: free -m; df -h . | tail -1; du -sh data/obs data/static 2>/dev/null
@@ -77,6 +90,10 @@ jobs:
             data/editions/${{ inputs.edition }}/${{ matrix.city }}/day_stats.parquet
             data/editions/${{ inputs.edition }}/${{ matrix.city }}/segment_stats.parquet
             data/editions/${{ inputs.edition }}/${{ matrix.city }}/segments.parquet
+            data/editions/${{ inputs.edition }}/${{ matrix.city }}/segments.geojson.gz
+            data/editions/${{ inputs.edition }}/${{ matrix.city }}/streets.json
+            data/editions/${{ inputs.edition }}/tiles/${{ matrix.city }}.pmtiles
+            reports/m2/metrics/${{ matrix.city }}.json
             data/editions/_frag/${{ matrix.city }}.jsonl
           retention-days: 14
 
@@ -99,7 +116,10 @@ jobs:
             c=${d#_in/city-}
             f=$(find "$d" -name "$c.jsonl"); [ -n "$f" ] && cat "$f" >> reports/m1/ingest_report.jsonl
             mkdir -p "data/editions/${{ inputs.edition }}/$c"
-            find "$d" -name '*.parquet' -exec cp {} "data/editions/${{ inputs.edition }}/$c/" \;
+            find "$d" \( -name '*.parquet' -o -name 'segments.geojson.gz' -o -name 'streets.json' \) -exec cp {} "data/editions/${{ inputs.edition }}/$c/" \;
+            mkdir -p "data/editions/${{ inputs.edition }}/tiles" reports/m2/metrics
+            find "$d" -name "$c.pmtiles" -exec cp {} "data/editions/${{ inputs.edition }}/tiles/" \;
+            find "$d" -path '*metrics*' -name "$c.json" -exec cp {} reports/m2/metrics/ \;
           done
       - name: Gate and edition files
         run: |
@@ -113,7 +133,12 @@ jobs:
             data/editions/${{ inputs.edition }}/*.json
             data/editions/${{ inputs.edition }}/*/summary.json
             data/editions/${{ inputs.edition }}/*/hourly.json
+            data/editions/${{ inputs.edition }}/*/week.json
+            data/editions/${{ inputs.edition }}/*/streets.json
+            data/editions/${{ inputs.edition }}/*/segments.geojson.gz
+            data/editions/${{ inputs.edition }}/tiles/*.pmtiles
             data/editions/${{ inputs.edition }}/*/lines.csv
             data/editions/${{ inputs.edition }}/*/*.parquet
+            reports/m2/metrics/*.json
             gate.txt
           retention-days: 30
