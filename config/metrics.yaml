@@ -47,7 +47,8 @@ regularity: {frequent_headway_s: 600, min_headways_per_cell: null}
 service: {band: midday, min_stop_departures: 1}
 # ADR-0008 (2026-12-04): W12 published value = share of residents within radius_m (straight line) of a
 # stop with >= min_departures_per_h scheduled departures/h in `band` (both directions, same-day static).
-# Population grid source: to confirm at implementation (proposal: GHSL GHS-POP 100 m; a 1 km grid is too coarse for 400 m). Not read yet.
+# Read by metrics (service_population_share) and daystats (kind w12_pop). Population grid: data/population/<city>.parquet
+# (source to confirm, proposal: GHSL GHS-POP 100 m; a 1 km grid is too coarse for 400 m); without it the share is None.
 service_coverage: {band: midday, radius_m: 400, min_departures_per_h: 6}
 
 # ADR-0008 (2026-12-04): W7 predictability (new 6th dimension, status: proposal until the FA-18

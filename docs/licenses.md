@@ -98,6 +98,12 @@ Nadal otwarte (przed publikacją, nie blokują M1–M6):
 - **Pliki geometrii dla Warszawy (ODbL, share-alike):** wyniki są na CC BY 4.0, ale kształty autobusowe pochodzą z OSM (ODbL). Pliki z tymi geometriami (`segments.geojson.gz`, GeoPackage, PMTiles) wymagają atrybucji OSM, a przy share-alike prawdopodobnie licencji ODbL dla samej bazy geometrii. Decyzja: czy tak je oznaczyć (rekomendacja: tak, jednym zdaniem na stronie `/dane/`).
 - **Sprawdzenie zdania o Rzymie i Turynie:** dla porządku zapisano tu dosłowne warunki (Rzym RT: "wyłącznie jako wsparcie podróży"; GTT: użycie niekomercyjne). Właściciel zdecydował o publikacji wszystkich miast z atrybucją; zapis pozostaje jako fakt, nie jako blokada.
 
+### 4a. OpenStreetMap przez Overpass (`ti streets`, ADR-0008, 2026-12-05)
+
+- **Źródło:** drogi z nazwą (`highway` + `name`) w bbox wielokąta miasta, pobierane przez Overpass API (`config/geometry.yaml`, `streets`), cache w `data/osm/` (poza gitem).
+- **Licencja:** ODbL 1.0, „© OpenStreetMap contributors”.
+- **Co trafia do wyników:** tylko nazwy ulic przypisane odcinkom w `<miasto>/streets.json` (pole `source`), bez geometrii OSM. Atrybucja OSM przy każdym mieście na stronie `/dane/` i na stronie miasta przy liście najwolniejszych ulic. Do decyzji przed publikacją: czy `streets.json` traktować jako bazę pochodną ODbL (podobnie jak geometria Warszawy, §4).
+
 ## 5. Do zrobienia przed publikacją
 
 - [ ] Otworzyć stronę licencji każdego źródła z pewnością innej niż wysoka i zapisać dosłowną nazwę licencji oraz wersję.

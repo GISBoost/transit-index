@@ -2,6 +2,15 @@
 
 Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na końcu kamienia i jest uzupełniany o werdykt `milestone-reviewer`. Decyzje techniczne: `docs/adr/`, pytania do autora: `docs/decisions-needed.md`.
 
+## M3b: implementacja ADR-0008 (2026-12-05, w toku)
+
+Commity lokalne (niewypchnięte): `6b7dbda`, `8be767a`, `7939485`, `b1a36d4`, `ca51c08`; lista i zakres w ADR-0008 („Implementacja (M3b)”).
+- **Zrobione (punkty M3b 1–4, 6–9):** bramka `static_not_valid`, W10 tylko obsługa rzadka, W3a, W1 w klasach rozstawu, W7 z testem, `week.json`, przyrost opóźnienia per linia, `ti streets`, pola godzinowe `v_h06…v_h21` w L1 i kaflach, schematy addytywnie.
+- **Test W7 (wersja zastępcza, ok vs ok+stationary):** ρ = 1,000 na 16 miastach × 3 dniach, różnica ≤ 0,0014. Bez testu odcinków `gap`.
+- **Workflow edycji:** `ti metrics`, `ti geometry`, `ti streets` dodane; nie uruchomiony na Actions.
+- **Czeka:** siatka ludności dla W12 (pkt 5), decyzja o rankingu W7, próg `streets.min_street_length_m`, próba na Actions (Łódź + Poznań), pełny przebieg po 18.12 (pkt 10).
+- **Testy:** 85 przechodzi, 2 pominięte (`-m "not network"`).
+
 ## Przegląd wymiarów i decyzje autora (2026-12-04)
 
 Decyzje: ADR-0008 (`docs/adr/0008-dimension-corrections.md`); specyfikacja: `docs/03` (§1, §3, §4.1, §4.3, §4.5–4.7, §7, §8); plan: nowy kamień **M3b** w `docs/07`.

@@ -1,6 +1,6 @@
 # ADR-0008: Korekty wymiarów jakości, bramki dnia i zakresu edycji pilotażowej
 
-Status: przyjęta 2026-12-04 (decyzja autora po przeglądzie krytycznym wymiarów). Zastępuje część ADR-0006 (zakres W10, wartość publikowana W12). Implementacja: `docs/07` (M3b). Do czasu implementacji kod liczy wersję sprzed tej decyzji. Nowe klucze `config/metrics.yaml` są oznaczone „not read yet”.
+Status: przyjęta 2026-12-04 (decyzja autora po przeglądzie krytycznym wymiarów). Zastępuje część ADR-0006 (zakres W10, wartość publikowana W12). Implementacja: `docs/07` (M3b). Stan implementacji: sekcja „Implementacja (M3b)” na końcu.
 
 ## Kontekst
 
@@ -30,6 +30,22 @@ Wskaźnika złożonego nadal nie ma (D11). Każdy wymiar ma własny ranking, `n`
 | 10 | tydzień jak plan lekcji | Nowa wizualizacja na stronie miasta (`docs/03` §4.6), informacyjna, bez rankingu. |
 | 11 | treści strony miasta | Przyjęte z przeglądu: przyrost opóźnienia na km per linia z miejscem, gdzie rośnie (narracja „gdzie miasto zabiera czas”, nie „zły przewoźnik”); najwolniejsze ulice (odcinki zagregowane do nazwy ulicy z OSM) i odcinki wolniejsze od pieszego/rowerzysty; animacja mapy godzina po godzinie (h06–h21). Definicje: `docs/03` §4.7. |
 | 12 | niezależność od pracodawców | Brak ryzyk ze strony pracodawcy (decyzja autora). Zdanie o niezależności (`docs/08` §3) jest na stronie. |
+
+## Implementacja (M3b, stan 2026-12-05)
+
+Commity na lokalnym `main` (niewypchnięte):
+
+| commit | zakres |
+|---|---|
+| `6b7dbda` | #7 bramka `static_not_valid`, #3 W10 tylko obsługa rzadka, #10 `week.json`, #2 W3a, #1 W1 w klasach rozstawu |
+| `8be767a` | #6 W7, #5 W12 udział mieszkańców (kod; bez siatki ludności wartość `None`), #11 przyrost opóźnienia per linia, `ti streets` |
+| `7939485` | #11 animacja godzinowa: `band = h06…h21` w L1, `v_hNN` w kaflach (tylko `q = ok`) |
+| `b1a36d4` | `ti metrics`, `ti geometry`, `ti streets` w `edition-pilot.yml` |
+| `ca51c08` | `docs/03`, `docs/04` zgodne z kodem, `reports/m3b/w7_fa18.csv` |
+
+**Test W7 (#6), wersja zastępcza:** surowe pozycje z `docs/12` nie są już dostępne lokalnie, więc porównano W7 z wierszy `ok` z W7 z wierszy `ok` + `stationary` (odcinki wycinane przez FA-18 przywrócone; `scripts/w7_fa18_test.py`, 16 miast × 3 dni, 24–26.11). Wynik: **ρ = 1,000**, różnica W7 najwyżej 0,0014; `stationary` to 0,02–0,27% wierszy. Test nie obejmuje odcinków `gap` ani pojazdów znikających z feedu. Decyzja o rankingu W7: [czeka na autora].
+
+Otwarte: #5 siatka ludności (źródło, licencja, zależność), pełny przebieg 16 miast po 18.12 z `method_version: ti-1.0` (#9).
 
 ## Alternatywy odrzucone
 

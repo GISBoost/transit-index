@@ -80,16 +80,16 @@ Jesteś agentem M3. Przeczytaj CLAUDE.md, docs/03 (sekcje 6-7), docs/05 i schema
 **Cel:** wprowadzić do kodu decyzje z ADR-0008 i przeliczyć edycję na zamkniętym oknie 2026-09-01…12-18.
 **Wejście:** ADR-0008, `docs/03` §3–§4.7 i §7, `config/metrics.yaml` (klucze z komentarzem „not read yet”).
 **Wyjście:**
-1. bramka dnia `static_not_valid` (statyka bez kursów aktywnych w D), z testem na statykach Poznania (14.10, 29.10, 5.11, 9.11, 26.11);
-2. W10 tylko dla obsługi rzadkiej; korelacja rang z poprzednią wersją i liczba miast `limited` w wymiarze;
-3. W3a (pojazdogodziny stracone, równoważnik floty) w `summary.json`;
-4. W1 w klasach rozstawu przystanków (informacja);
-5. W12 jako udział mieszkańców (siatka ludności: wybór źródła, licencja w `docs/licenses.md`, pobranie dla 16 wielokątów), stara mediana jako informacja;
-6. W7 i test tłumienia FA-18 (`scripts/verify_family_a/`); wynik i decyzja (ranking albo informacja) dopisane do ADR-0008;
-7. `kind: w3_hour` w `ti daystats` (dzień × godzina) i `week.json` per miasto dla siatki tygodnia (`docs/03` §4.6);
-8. przyrost opóźnienia na km per linia i najwolniejsze ulice (`docs/03` §4.7); dopasowanie odcinków do nazw ulic OSM;
-9. schematy (`schemas/`) rozszerzone addytywnie, przykłady z `placeholder: true`;
-10. `ti metrics` i `ti geometry` w workflow edycji, pełny przebieg 16 miast po 18.12, `method_version: ti-1.0`.
+1. [x] bramka dnia `static_not_valid` (statyka bez kursów aktywnych w D), z testem na statykach Poznania (14.10, 29.10, 5.11, 9.11, 26.11);
+2. [x] W10 tylko dla obsługi rzadkiej; korelacja rang z poprzednią wersją i liczba miast `limited` w wymiarze;
+3. [x] W3a (pojazdogodziny stracone, równoważnik floty) w `summary.json`;
+4. [x] W1 w klasach rozstawu przystanków (informacja);
+5. [ ] (czeka na siatkę ludności) W12 jako udział mieszkańców (siatka ludności: wybór źródła, licencja w `docs/licenses.md`, pobranie dla 16 wielokątów), stara mediana jako informacja;
+6. [x] W7 i test tłumienia FA-18 (`scripts/verify_family_a/`); wynik i decyzja (ranking albo informacja) dopisane do ADR-0008;
+7. [x] `kind: w3_hour` w `ti daystats` (dzień × godzina) i `week.json` per miasto dla siatki tygodnia (`docs/03` §4.6);
+8. [x] przyrost opóźnienia na km per linia i najwolniejsze ulice (`docs/03` §4.7); dopasowanie odcinków do nazw ulic OSM;
+9. [x] schematy (`schemas/`) rozszerzone addytywnie, przykłady z `placeholder: true`;
+10. [ ] (workflow gotowy; pełny przebieg po 18.12) `ti metrics` i `ti geometry` w workflow edycji, pełny przebieg 16 miast po 18.12, `method_version: ti-1.0`.
 **Kryteria akceptacji:** testy dla każdego punktu; `golden_values.json` bez zmian (W1); Nikozja `excluded` z powodem `feed_defect`; wyniki W10/W12 opisane w `docs/progress.md` z porównaniem do M2; bez wskaźnika złożonego.
 
 ```text
