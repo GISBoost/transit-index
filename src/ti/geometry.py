@@ -353,7 +353,7 @@ def resolve_unlogged(city: str, start: str | None = None, end: str | None = None
         key = f"{city}/{date}"
         if key not in cache:
             zp = tmp / f"{city}_{date}.zip"
-            if fx.fetch(fx.url_for(city, date, "static"), zp) == "missing":
+            if fx.fetch(fx.candidate_urls(city, date, "static"), zp) == "missing":
                 cache[key] = None
             else:
                 sha = sha256_of(zp)
@@ -390,7 +390,7 @@ def ensure_extracts(city: str, day_sha: dict[str, str], tmp: Path | None = None,
             status[sha] = "cached"
             continue
         zp = tmp / f"{city}_{date}.zip"
-        res = fx.fetch(fx.url_for(city, date, "static"), zp)
+        res = fx.fetch(fx.candidate_urls(city, date, "static"), zp)
         if res == "missing":
             status[sha] = "missing"
             continue

@@ -147,6 +147,8 @@ def run_city(city: str, edition: str, start: str | None = None, end: str | None 
     usable = {d: s for d, s in day_sha.items() if status.get(s) in ("ok", "cached")}
     res = G.build_city(city, needed, usable)
     feats, cnt = build_features(stats, dim, res["geom"], res["names"])
+    if not feats:  # e.g. every static missing: fail with the reason, not with tippecanoe's empty-input error
+        raise SystemExit(f"{city}: no segment geometry (statics usable {len(usable)}/{len(day_sha)}, status {sorted(set(status.values()))})")
     out_dir = DATA / "editions" / edition / city
     write_geojson_gz(feats, out_dir / "segments.geojson.gz")
     tp = DATA / "editions" / edition / "tiles" / f"{city}.pmtiles"

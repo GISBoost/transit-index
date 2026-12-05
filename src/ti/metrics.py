@@ -48,7 +48,7 @@ def static_sha_for(city: str, date: str) -> str | None:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             zpath = Path(tmp) / "static.zip"
-            if fx.fetch(fx.url_for(city, date, "static"), zpath) == "missing":
+            if fx.fetch(fx.candidate_urls(city, date, "static"), zpath) == "missing":
                 return None
             return static_store.store(zpath)
     except OSError:

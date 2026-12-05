@@ -15,9 +15,13 @@ Commity lokalne (niewypchnięte): `6b7dbda`, `8be767a`, `7939485`, `b1a36d4`, `c
   - GHSL vs NSP, ta sama statyka i dzień, W12 street: Łódź 71,3 / 81,6% (−10,3 pp), Warszawa −2,8, Kraków −7,1, Gdańsk −11,7, Szczecin −8,5 pp. Suma ludności zgodna (Łódź 670 066 / 670 246); różni się rozkład (korelacja w komórkach 1 km r = 0,83). Stąd ranking tylko PL.
   - Sumy GHSL dla miast zagranicznych nie są sprawdzone ze spisami krajowymi.
   - Poznań 2026-12-02: W12 = 0% w obu źródłach (statyka nieobowiązująca w tym dniu; bramka `static_not_valid` ten dzień odrzuca).
-- **Workflow:** `ti metrics`, `ti geometry`, `ti streets` i pobranie siatki z release'u `population-grid`; nie uruchomiony.
+- **Próba na Actions (run 47516602843, Łódź + Poznań, 02–28.11; za zgodą autora: push `main`, release `population-grid`, dispatch):**
+  - **Łódź padła w kroku Geometry:** `ti geometry` (i statyki do W12 w `ti.metrics`) pobierały statykę tylko z dziennego release'u, a Łódź od 6.10 ma miesięczne; wszystkie statyki „missing” → 0 odcinków → błąd tippecanoe. Poprawka: `fx.candidate_urls` jak w ingeście + czytelny błąd przy 0 odcinkach. Łódź bez artefaktu, do powtórzenia. Ten sam błąd dotyczy W12 Łodzi od 6.10 (bez statyki brak udziału).
+  - **Poznań:** 6 ważnych dni z 19 (`static_not_valid` 11 dni, `recording_gap` 2) → `excluded` (`too_few_days`). Bramka liczy dobrze: statyki z 2.11, 10.11 i 19.11 obowiązują od 3.11, 12.11 i 22.11 (sprawdzone w `calendar.txt`). Wada jest częstsza niż lista z ADR-0008; poprawka w easy-GTFS-RT (zachować poprzednią statykę) przestaje być opcjonalna.
+  - Pliki Poznania: `week.json`, `streets.json` (najkrótsza ulica w top-10: 1 486 m), kafle z `v_h06…v_h21` (1 648 z 1 710 odcinków), `lines.csv` z `delay_growth_s_per_km` (140 linii), W12 udział z siatki z release'u (street 80,7%), W7 z L1 = 1,242 (6 577 komórek).
+  - **W10 nowa vs stara** (Poznań, te same 6 ważnych dni, all_day): street 73,2 vs 73,7% (n 717 487 vs 914 775), bus 70,7 vs 70,7%, tram 80,1 vs 77,8% (n 190 846 vs 386 559). Korelacji rang i liczby miast `limited` w W10 nie da się policzyć na 2 miastach: to część pełnego przebiegu (pkt 10).
 - **W7 na prawdziwych danych nie sprawdzone lokalnie:** lokalne L1 sprzed ADR-0008 (bez `t_pq`), L0 przeniesione na G:. Sprawdzi to próba na Actions.
-- **Czeka na zgodę autora:** release `population-grid` (16 plików parquet), push `main`, próba na Actions (Łódź + Poznań, 02–28.11). Po 18.12: pełny przebieg i `ti-1.0` (pkt 10).
+- **Czeka:** powtórzenie próby dla Łodzi po poprawce (push + dispatch za zgodą autora); po 18.12 pełny przebieg i `ti-1.0` (pkt 10).
 - **Testy:** 88 przechodzi, 2 pominięte (`-m "not network"`).
 
 ## Przegląd wymiarów i decyzje autora (2026-12-04)
