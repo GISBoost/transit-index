@@ -1,0 +1,78 @@
+name: Site (M5, Astro to Pages)
+
+# Manual only (workflow_dispatch): publishing needs the author's consent (CLAUDE.md). NOT RUN YET (written in a local session).
+# Takes the edition files from the artifacts of an `edition-pilot` run (input run_id; the frozen release assets of
+# docs/06 §5 do not exist yet), builds the Astro site, runs the contract / mobile / axe tests, and only deploys when
+# `deploy` is true. A build with placeholder data fails (scripts/site_prepare.py, no --allow-placeholder here).
+# The deploy job replaces the M4 test page on the same Pages site (concurrency group `pages`).
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: {description: "edition-pilot run id whose artifacts (edition-<id>, city-<city>) feed the site", required: true}
+      edition: {description: "edition id", default: "2026-pilot"}
+      deploy: {description: "deploy to Pages after a green build", type: boolean, default: false}
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip, cache-dependency-path: pyproject.toml}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json}
+      - run: pip install -e .
+      - name: Edition files from the pilot run (artifacts)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          mkdir -p stage/${{ inputs.edition }}/tiles
+          gh run download ${{ inputs.run_id }} --dir dl
+          cp -r dl/edition-${{ inputs.edition }}/data/editions/${{ inputs.edition }}/. stage/${{ inputs.edition }}/
+          for d in dl/city-*; do
+            c=${d#dl/city-}
+            cp "$d/data/editions/${{ inputs.edition }}/tiles/$c.pmtiles" stage/${{ inputs.edition }}/tiles/ || true
+            cp "$d/data/editions/${{ inputs.edition }}/$c/segments.geojson.gz" stage/${{ inputs.edition }}/$c/ || true
+          done
+      - name: Site data and generated config
+        run: python scripts/site_prepare.py --edition ${{ inputs.edition }} --src stage/${{ inputs.edition }}
+      - run: npm ci --prefix site
+      - run: npm run build --prefix site
+      - name: Tests (contract, mobile 360x740 / 390x844 / 768x1024, axe, JS budget)
+        run: |
+          npx --prefix site playwright-core install chromium
+          npm test --prefix site
+      - name: "Size check (docs/06 §5, fails above the ceiling)"
+        run: |
+          mb=$(du -sm site/dist | cut -f1)
+          echo "site/dist: ${mb} MB"
+          python -c "import sys; from ti.config import geometry_cfg; sys.exit(0 if $mb <= geometry_cfg()['tiles']['site_ceiling_mb'] else 1)"
+      - uses: actions/upload-artifact@v4
+        with: {name: site-test-results, path: site/test-results, if-no-files-found: ignore}
+      - uses: actions/configure-pages@v5
+        if: ${{ inputs.deploy }}
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ inputs.deploy }}
+        with: {path: site/dist}
+
+  deploy:
+    needs: build
+    if: ${{ inputs.deploy }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

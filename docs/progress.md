@@ -2,10 +2,20 @@
 
 Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na końcu kamienia i jest uzupełniany o werdykt `milestone-reviewer`. Decyzje techniczne: `docs/adr/`, pytania do autora: `docs/decisions-needed.md`.
 
+## M5: serwis Astro bez rankingu (2026-12-06, podgląd testowy; `milestone-reviewer` uruchamia autor)
+
+Wersja lokalna, **niczego nie wdrożono**; dane to próba Actions (Łódź i Poznań, okno 02–28.11, `ti-1.0-draft`), więc wszystkie strony niosą baner „Dane testowe”, a ranking nie istnieje (wszystkie miasta `excluded`).
+- **Co jest:** `site/` (Astro 7, wyspy React z `design/`, ADR-0009), trasy `/`, `/miasto/<id>/` (16 stron), `/mapa/`, `/dane/`, `/metodyka/`, `/jakosc/`, `/edycje/`; mapa MapLibre + PMTiles z pasmami, trybem godzinowym (`v_hNN`), widokiem tabelarycznym i stanem w URL; strona miasta: wymiary per tryb, profil godzinowy, siatka tydzień × godzina, linie z przyrostem opóźnienia, ulice (gdy `streets.json`), atrybucje. `scripts/site_prepare.py` (dane i `site.json` z config), `config/site.yaml` (budżety), `.github/workflows/site-deploy.yml` (**nie uruchomiony**, tylko `workflow_dispatch`, deploy za flagą).
+- **Testy:** `npm test` w `site/` (kontrakt z designem: brak literalnych kolorów, 5 klas = tokeny, brak placeholderów, baner, brak hostów zewnętrznych; Playwright: 360×740, 390×844, 768×1024 bez przewijania poziomego, cele dotykowe ≥ 44 px, polskie znaki w 4 krojach, mapa o niezerowej wysokości, dotknięcie odcinka, stan URL po odświeżeniu, widok tabelaryczny, axe WCAG 2 A/AA w dzień i w nocy na wszystkich trasach, `prefers-reduced-motion`) oraz `tests/test_site_prepare.py`. Wszystkie przechodzą.
+- **Pomiar JS:** `/` 68,9 kB gzip (limit 100 kB zostaje, ADR-0009), `/mapa/` 378 kB. LCP 0,7–0,9 s, CLS 0,02 (proxy Playwright/CDP, **nie Lighthouse**).
+- **Błąd znaleziony w danych:** przystanki (0, 0) w statykach; poprawione w M4 (wpis wyżej).
+- **Do decyzji autora:** (1) limit JS (zostaje 100 kB), (2) rozmiary tekstu z tokenów designu poniżej 14 px (Tag 11, kickery i nagłówki tabel 12–13, podpis „by GISBoost” 10), (3) czcionka ikon 3,5 MB (wymaga zmiany w `design/`), (4) copy landingu D13/D14 po stronie designu (hero bez liczby, bo rankingu nie ma).
+- **Nie sprawdzone:** Firefox i Safari (`docs/checklist-przegladarki.md`), prawdziwy telefon (zoom, dotyk, wydajność mapy), podkład OSM (w podglądzie bez podkładu; produkcyjny dopiero w Actions), Lighthouse, build w Actions.
+
 ## M4: domknięcie po ADR-0008 (2026-12-06, podgląd testowy; `milestone-reviewer` uruchamia autor)
 
 - **Pola godzinowe `v_h06…v_h21`** w kaflach (`7939485`) zostają w tym samym pliku: Poznań 1,50 → 2,27 MB (+51%), szacunek 16 miast ok. 55 MB (z 36). Szczegóły i warunek powrotu do osobnych kafli: ADR-0007, uzupełnienie.
-- **Błąd znaleziony przy pomiarze (Actions, run 47517518033):** 5 odcinków Łodzi z geometrią `straight` ok. 6 000 km (przystanek 3876 ze współrzędnymi spoza miasta), kafle Łodzi 15,2 MB zamiast ok. 2. Poprawka: `straight_max_length_ratio` (config), odcinek pomijany i liczony w raporcie, test. **Nie zmierzone po poprawce**: wymaga kolejnego przebiegu Actions (nie uruchamiałem; potrzebna zgoda). Przyczyna złych współrzędnych w statyce nieznana.
+- **Błąd znaleziony przy pomiarze (Actions, run 47517518033):** przystanki ze współrzędnymi (0, 0) w statykach Łodzi (3876, 3877) i Poznania (m.in. 4077–4084) dawały odcinki `straight` o długości do 6 000 km; kafle Łodzi 15,2 MB zamiast ok. 2. Poprawki: (0, 0) = brak współrzędnych (`geometry.py`) i `straight_max_length_ratio` (config, odcinek pomijany i liczony w raporcie), testy. Po usunięciu błędnych odcinków z istniejących kafli (podgląd lokalny): Łódź 2,87 MB (+49%). **Nie zmierzone na kaflach z poprawionego kodu**: wymaga przebiegu Actions (nie uruchamiałem; potrzebna zgoda). Przyczyna (0, 0) w statykach nieznana.
 - **Do ręcznego sprawdzenia:** `docs/checklist-przegladarki.md` (Firefox, Safari).
 - Testy: 89 przechodzi, 2 pominięte.
 

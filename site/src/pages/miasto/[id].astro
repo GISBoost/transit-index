@@ -1,0 +1,135 @@
+---
+import Base from '../../layouts/Base.astro';
+import { Stat } from '@design/components/data/Stat.jsx';
+import { LineBullet } from '@design/components/transit/LineBullet.jsx';
+import { site, href, dataUrl, readJson, readText, exists, csv, nf, STATUS_PL, REASON_PL, DAY_REASON_PL, MODE_PL, BAND_PL, bandHours, hh, dateRange } from '../../lib/site';
+
+export function getStaticPaths() {
+  return site.cities.map((c) => ({ params: { id: c.id }, props: { c } }));
+}
+const { c } = Astro.props;
+const S = c.has_summary ? readJson(`${c.id}/summary.json`) : null;
+const H = c.has_summary && exists(`${c.id}/hourly.json`) ? readJson(`${c.id}/hourly.json`) : null;
+const W = c.has_week ? readJson(`${c.id}/week.json`) : null;
+const L = c.has_lines ? csv(readText(`${c.id}/lines.csv`)) : [];
+const ST = c.has_streets ? readJson(`${c.id}/streets.json`) : null;
+const need = site.gate.limited.min_valid_days;
+const modes = S ? Object.keys(S.modes) : [];
+const att = c.attribution;
+const popAtt = site.population_attribution ? (c.country === 'PL' ? site.population_attribution.PL : site.population_attribution.default) : null;
+
+// hourly chart (static SVG): x = hour 6..21, y = km/h; ink strokes, modes told apart by dash pattern (no data colours)
+const W_ = 640, H_ = 260, PAD = { l: 44, r: 12, t: 12, b: 30 };
+const hours = H ? [...new Set(Object.values(H.modes).flat().map((p) => p.hour))].sort((a, b) => a - b) : [];
+const vals = H ? Object.values(H.modes).flat().map((p) => p.speed_kmh) : [];
+const y0 = 0, y1 = vals.length ? Math.ceil(Math.max(...vals) / 5) * 5 : 30;
+const X = (h) => PAD.l + ((h - hours[0]) / (hours[hours.length - 1] - hours[0] || 1)) * (W_ - PAD.l - PAD.r);
+const Y = (v) => PAD.t + (1 - (v - y0) / (y1 - y0)) * (H_ - PAD.t - PAD.b);
+const DASH = { street: '', bus: '8 4', tram: '2 4' };
+const ticks = []; for (let v = 0; v <= y1; v += 5) ticks.push(v);
+
+// week grid: pct penalty per weekday x hour (W3 week view); shade = ink share, thin cells marked
+const DAYS = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.'];
+const wk = W ? W.modes.street ?? [] : [];
+const wmax = wk.length ? Math.max(...wk.map((x) => Math.abs(x.pct))) || 1 : 1;
+const slowLines = [...L].filter((r) => r.delay_growth_s_per_km !== '').sort((a, b) => Number(b.delay_growth_s_per_km) - Number(a.delay_growth_s_per_km)).slice(0, 10);
+---
+<Base title={c.name} nav="">
+  <section class="sec first"><div class="col wide">
+    <div class="kicker"><LineBullet label={c.name[0]} line="vermilion" size="sm" /><span>{c.country} · miasto pilotażu</span></div>
+    <h1 class="h1">{c.name}</h1>
+    <p style="margin-top:20px"><span class={`status ${c.status}`}>{STATUS_PL[c.status]}</span>
+      <span class="small tnum" style="margin-left:12px">Ważne dni: {c.n_valid_days ?? 'n/d'} z {need} wymaganych dla statusu „ograniczony”</span></p>
+    {c.reasons.length > 0 && <p class="small">Powód: {c.reasons.map((r) => REASON_PL[r] ?? r).join('; ')}.</p>}
+    {!S && <p class="lead">Brak obliczeń dla tego miasta w tym przebiegu pilotażu, więc strona nie pokazuje wyników.</p>}
+    {S && (
+      <p class="small">Okno {S.days.first}–{S.days.last}, dni robocze. {S.days.excluded_days.length > 0 && <>Odrzucone dni ({S.days.excluded_days.length}): {S.days.excluded_days.map((d) => `${d.date} (${DAY_REASON_PL[d.reason] ?? d.reason})`).join(', ')}.</>}</p>
+    )}
+    {c.tiles && <p style="margin-top:20px"><a class="chip" href={href(`mapa/?miasto=${c.id}`)}>Otwórz mapę odcinków</a></p>}
+  </div></section>
+
+  {S && (
+  <section class="sec" style="padding-top:0"><div class="col wide">
+    <div class="kicker"><LineBullet label="1" line="yellow" size="sm" /><span>Wymiary</span></div>
+    <h2 class="h2">Sześć wymiarów, osobno dla trybów</h2>
+    <p class="small">Dni robocze, zrekonstruowane przejazdy w obrębie granicy miasta ({S.area.source}, udział obserwacji w obszarze {nf(S.area.share_of_obs_in_area * 100, 1)}%). Każda liczba ma obok liczbę obserwacji <i>n</i>. {c.status === 'excluded' && 'Miasto jest poza rankingiem, więc liczby służą do wglądu i nie są porównywalne z innymi miastami.'}</p>
+    <div class="scroll-x" style="margin-top:20px">
+    <table class="data">
+      <caption>Wskaźniki miasta według trybu</caption>
+      <thead><tr><th>Wymiar i miara</th>{modes.map((m) => <th class="num">{MODE_PL[m]}</th>)}</tr></thead>
+      <tbody>
+        <tr><td>Prędkość (km/h)</td>{modes.map((m) => <td class="num">{nf(S.modes[m].speed_kmh)}<div class="flag">n = {nf(S.modes[m].n_obs, 0)}</div></td>)}</tr>
+        <tr><td>Czas na 10 km (min)</td>{modes.map((m) => <td class="num">{nf(S.modes[m].minutes_per_10km)}</td>)}</tr>
+        <tr><td>Obciążenie szczytu, rano (%)</td>{modes.map((m) => <td class="num">{nf(S.modes[m].peak_penalty_am_pct)}</td>)}</tr>
+        <tr><td>Obciążenie szczytu, po południu (%)</td>{modes.map((m) => <td class="num">{nf(S.modes[m].peak_penalty_pm_pct)}</td>)}</tr>
+        <tr><td>Przewidywalność (P85/P50)</td>{modes.map((m) => <td class="num">{nf(S.modes[m].reliability_p85_p50, 3)}<div class="flag">{nf(S.modes[m].predictability_n_cells, 0)} komórek</div></td>)}</tr>
+        <tr><td>Regularność, EWT (min)</td>{modes.map((m) => <td class="num">{nf(S.modes[m].ewt_min, 2)}</td>)}</tr>
+        <tr><td>Oferta (udział mieszkańców w zasięgu, %)</td>{modes.map((m) => <td class="num">{S.modes[m].service_population_share_pct != null ? nf(S.modes[m].service_population_share_pct) : 'n/d'}<div class="flag">wg rozkładu</div></td>)}</tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="small muted">Punktualność (udział przyjazdów o czasie) tylko dla kursów rzadszych niż co 10 min. Dla miasta: {S.modes.street?.punctuality_share ? `${nf(S.modes.street.punctuality_share.on_time * 100)}% o czasie, ${nf(S.modes.street.punctuality_share.late * 100)}% spóźnionych, ${nf(S.modes.street.punctuality_share.very_late * 100)}% bardzo spóźnionych, ${nf(S.modes.street.punctuality_share.early * 100)}% przed czasem` : 'n/d'} (tryby łącznie).</p>
+  </div></section>
+  )}
+
+  {H && hours.length > 1 && (
+  <section class="sec" style="padding-top:0"><div class="col wide">
+    <div class="kicker"><LineBullet label="2" line="orange" size="sm" /><span>Profil godzinowy</span></div>
+    <h2 class="h2">Prędkość godzina po godzinie</h2>
+    <figure style="margin:24px 0 0;max-width:720px">
+      <svg viewBox={`0 0 ${W_} ${H_}`} role="img" aria-label={`Prędkość w km/h według godziny dnia roboczego, ${c.name}`} style="width:100%;height:auto;display:block;font-family:var(--font-condensed)">
+        {ticks.map((v) => <g><line x1={PAD.l} x2={W_ - PAD.r} y1={Y(v)} y2={Y(v)} style="stroke:var(--ink-3)" stroke-width="1" /><text x={PAD.l - 6} y={Y(v) + 4} text-anchor="end" font-size="12" style="fill:var(--ink)">{v}</text></g>)}
+        {hours.filter((h) => h % 3 === 0).map((h) => <text x={X(h)} y={H_ - 8} text-anchor="middle" font-size="12" style="fill:var(--ink)">{hh(h)}</text>)}
+        {Object.entries(H.modes).map(([m, pts]) => <polyline points={pts.map((p) => `${X(p.hour)},${Y(p.speed_kmh)}`).join(' ')} fill="none" stroke-width={m === 'street' ? 3 : 2} stroke-dasharray={DASH[m]} style="stroke:var(--ink)" />)}
+      </svg>
+      <figcaption class="small muted" style="margin-top:8px">Jak czytać: oś pozioma to godzina lokalna (wyjazd z przystanku) w dni robocze, oś pionowa to mediana prędkości w km/h. Linia ciągła: wszystkie tryby; kreskowana: autobusy; kropkowana: tramwaje. Źródło: summary.json / hourly.json wydania {site.edition}, {site.method_version}.</figcaption>
+    </figure>
+    <details style="margin-top:12px"><summary class="small" style="cursor:pointer;min-height:44px">Dane wykresu (tabela)</summary>
+      <div class="scroll-x"><table class="data"><thead><tr><th>Godzina</th>{Object.keys(H.modes).map((m) => <th class="num">{MODE_PL[m]} km/h (n)</th>)}</tr></thead>
+      <tbody>{hours.map((h) => <tr><td>{hh(h)}</td>{Object.values(H.modes).map((pts) => { const p = pts.find((x) => x.hour === h); return <td class="num">{p ? `${nf(p.speed_kmh)} (${nf(p.n_obs, 0)})` : 'n/d'}</td>; })}</tr>)}</tbody></table></div>
+    </details>
+  </div></section>
+  )}
+
+  {wk.length > 0 && (
+  <section class="sec" style="padding-top:0"><div class="col wide">
+    <div class="kicker"><LineBullet label="3" line="green" size="sm" /><span>Tydzień jak plan lekcji</span></div>
+    <h2 class="h2">Kiedy jest wolniej niż zwykle</h2>
+    <p class="small">Kara szczytu (%) dla dnia tygodnia i godziny: o ile wolniej niż poza szczytem na tych samych odcinkach (tryby łącznie). Im ciemniejsze pole, tym większa różnica. Pola z małą próbą (mniej niż {W.min_days_per_cell} dni) są kreskowane.</p>
+    <div class="scroll-x" style="margin-top:20px"><table class="data" aria-label="Kara szczytu według dnia tygodnia i godziny">
+      <thead><tr><th>Dzień</th>{[...new Set(wk.map((x) => x.hour))].sort((a, b) => a - b).map((h) => <th class="num">{h}</th>)}</tr></thead>
+      <tbody>{DAYS.map((d, wd) => <tr><td>{d}</td>{[...new Set(wk.map((x) => x.hour))].sort((a, b) => a - b).map((h) => { const x = wk.find((y) => y.weekday === wd && y.hour === h); if (!x) return <td class="num">n/d</td>; const a = Math.min(1, Math.abs(x.pct) / wmax); const bg = x.status === 'thin' ? `repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) ${Math.round(a * 60)}%, transparent) 0 3px, transparent 3px 6px)` : `color-mix(in srgb, var(--ink) ${Math.round(a * 80)}%, transparent)`; return <td class="num" style={`background:${bg};padding:6px 4px`}><span style="background:var(--paper);padding:0 3px">{nf(x.pct, 0)}</span></td>; })}</tr>)}</tbody>
+    </table></div>
+    <p class="small muted">Jak czytać: wiersze to dni tygodnia, kolumny to godziny lokalne; liczba w polu to kara szczytu w %, ujemna oznacza szybciej niż poza szczytem. Źródło: week.json.</p>
+  </div></section>
+  )}
+
+  {slowLines.length > 0 && (
+  <section class="sec" style="padding-top:0"><div class="col wide">
+    <div class="kicker"><LineBullet label="4" line="violet" size="sm" /><span>Linie</span></div>
+    <h2 class="h2">Linie, na których opóźnienie rośnie najszybciej</h2>
+    <p class="small">Przyrost opóźnienia w sekundach na kilometr trasy, 10 linii z najwyższą wartością (linie ze statusem „ok” i „thin”). Pełna lista: lines.csv.</p>
+    <div class="scroll-x" style="margin-top:20px"><table class="data"><caption>Przyrost opóźnienia na linię</caption>
+      <thead><tr><th>Linia</th><th>Tryb</th><th class="num">Przyrost (s/km)</th><th class="num">Prędkość (km/h)</th><th class="num">n</th><th>Jakość</th></tr></thead>
+      <tbody>{slowLines.map((r) => <tr><td>{r.route}</td><td>{MODE_PL[r.mode] ?? r.mode}</td><td class="num">{nf(Number(r.delay_growth_s_per_km))}</td><td class="num">{nf(Number(r.speed_kmh))}</td><td class="num">{nf(Number(r.n_obs), 0)}</td><td>{r.status}</td></tr>)}</tbody></table></div>
+  </div></section>
+  )}
+
+  {ST && (
+  <section class="sec" style="padding-top:0"><div class="col wide">
+    <div class="kicker"><LineBullet label="5" line="sky" size="sm" /><span>Ulice</span></div>
+    <h2 class="h2">Najwolniejsze ulice</h2>
+    <p class="small">{ST.speed_note} Źródło nazw: {ST.source}.</p>
+    <div class="scroll-x" style="margin-top:20px"><table class="data"><caption>Najwolniejsze ulice, cały dzień</caption>
+      <thead><tr><th>Ulica</th><th class="num">Długość (m)</th><th class="num">Prędkość (km/h)</th></tr></thead>
+      <tbody>{(ST.streets.all_day ?? []).map((s) => <tr><td>{s.street ?? s.name}</td><td class="num">{nf(s.length_m, 0)}</td><td class="num">{nf(s.speed_kmh)}</td></tr>)}</tbody></table></div>
+  </div></section>
+  )}
+
+  <section class="sec" style="padding-top:0"><div class="col wide">
+    <div class="kicker"><LineBullet label="i" line="black" size="sm" /><span>Źródła i atrybucja</span></div>
+    <p class="small">Dane o liniach, przystankach i pozycjach pojazdów: <a href={att.url}>{att.source}</a>. Licencja źródła: {att.license ?? 'nie ustalona'}{att.license && !att.verified ? ' (do potwierdzenia)' : ''}{att.license_note ? `; ${att.license_note}` : ''}. {att.obligations ? `Wymagania: ${att.obligations}. ` : ''}{att.processing_note} Wyniki: {att.results_license}. Ustalenia licencyjne wstępne, nie opinia prawna.</p>
+    {popAtt && S && <p class="small">{popAtt.attribution}.</p>}
+    <p class="small">Granica miasta: {S ? S.area.source : 'Eurostat GISCO Urban Audit 2024'}. Mapa: © współtwórcy OpenStreetMap (ODbL).</p>
+  </div></section>
+</Base>

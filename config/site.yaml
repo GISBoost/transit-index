@@ -1,0 +1,9 @@
+# M5 service (docs/06 §8). Budgets live here, not in test code (docs/prompts/2026-09-30-m5-agent.md task 1).
+# `enforce: false` = the test warns and reports, it does not fail: the 100 kB figure was an assumption, not a measurement.
+budget:
+  js_gzip_kb_ranking_page: 100       # JS loaded on `/` without interaction (gzip)
+  enforce: false
+  min_text_px: 14                    # outside chart labels; design tokens use 11-13 px for tags, kickers and table heads (reported, see docs/progress.md)
+  min_text_px_floor: 12              # the test fails below this
+  min_touch_px: 44
+mobile_profiles: [[360, 740], [390, 844], [768, 1024]]

@@ -1,0 +1,21 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, dataUrl, dataPath, nf } from '../lib/site';
+import fs from 'node:fs';
+const size = (p: string) => { try { return fs.statSync(dataPath(p)).size; } catch { return 0; } };
+const rows = [['manifest.json', 'manifest edycji: wersja metody, okno, sumy kontrolne, atrybucje'], ['quality.json', 'jakość danych per miasto i dzień'], ['ranking.json', 'rankingi i miasta poza rankingiem (z powodem)']];
+const files = [['summary.json', 'wskaźniki miasta'], ['hourly.json', 'profil godzinowy prędkości'], ['week.json', 'siatka tydzień × godzina'], ['lines.csv', 'wskaźniki per linia'], ['streets.json', 'najwolniejsze ulice'], ['segments.geojson.gz', 'odcinki z geometrią i prędkościami (GeoJSON, gzip)']];
+---
+<Base title="Dane do pobrania" nav="dane/">
+  <section class="sec first"><div class="col wide">
+    <div class="kicker"><span>Dane</span></div>
+    <h1 class="h2" style="margin-top:14px">Dane do pobrania</h1>
+    <p class="small">Wyniki: {site.license}. Pliki wydania {site.edition} ({site.method_version}, status: {site.status}). Wydanie testowe: do podglądu, nie do cytowania. Eksport GeoPackage i CSV rankingu jest w planie, na razie dostępne są pliki robocze poniżej. Pełne zestawy starszych wydań i dane wejściowe trafią do release'ów repozytorium.</p>
+    <div class="scroll-x" style="margin-top:24px"><table class="data"><caption>Pliki wydania</caption>
+      <thead><tr><th>Plik</th><th>Zawartość</th><th class="num">Rozmiar (kB)</th></tr></thead>
+      <tbody>
+        {rows.map(([f, d]) => <tr><td><a href={dataUrl(f)}>{f}</a></td><td>{d}</td><td class="num">{nf(size(f) / 1000, 0)}</td></tr>)}
+        {site.cities.filter((c) => c.has_summary).flatMap((c) => files.filter(([f]) => (f === 'summary.json' ? c.has_summary : f === 'week.json' ? c.has_week : f === 'lines.csv' ? c.has_lines : f === 'streets.json' ? c.has_streets : f === 'segments.geojson.gz' ? c.has_geojson : true) && size(`${c.id}/${f}`) > 0).map(([f, d]) => <tr><td><a href={dataUrl(`${c.id}/${f}`)}>{c.id}/{f}</a></td><td>{c.name}: {d}</td><td class="num">{nf(size(`${c.id}/${f}`) / 1000, 0)}</td></tr>))}
+      </tbody></table></div>
+  </div></section>
+</Base>

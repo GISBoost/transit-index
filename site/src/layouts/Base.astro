@@ -1,0 +1,44 @@
+---
+import '../styles/global.css';
+import { Logo } from '@design/components/brand/Logo.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
+import { site, href, dateRange } from '../lib/site';
+
+interface Props { title: string; description?: string; nav?: string; wide?: boolean }
+const { title, description = 'Indeks jakości transportu publicznego: rankingi i mapy odcinków liczone z pozycji pojazdów (GTFS-Realtime).', nav = '' } = Astro.props;
+const items = [['', 'Miasta'], ['mapa/', 'Mapa'], ['metodyka/', 'Metodyka'], ['jakosc/', 'Jakość danych'], ['dane/', 'Dane'], ['edycje/', 'Edycje']];
+const full = `${title} · Transit Index`;
+---
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{full}</title>
+  <meta name="description" content={description} />
+  <meta name="robots" content={site.preliminary ? 'noindex' : 'index,follow'} />
+  <link rel="icon" href={href('favicon.svg')} type="image/svg+xml" />
+  <script is:inline>try{if(localStorage.getItem('ti-theme')==='night')document.documentElement.setAttribute('data-theme','night');}catch(e){}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Przejdź do treści</a>
+  <header class="hdr"><div class="hdr-in">
+    <a href={href('')} style="text-decoration:none"><Logo size={30} /></a>
+    <nav class="hdr-nav" aria-label="Główna">
+      {items.map(([p, l]) => <a href={href(p)} aria-current={nav === p ? 'page' : undefined}>{l}</a>)}
+    </nav>
+    <ThemeToggle client:load />
+  </div></header>
+  {site.preliminary && (
+    <div class="banner" role="note"><b>Dane testowe</b>Wydanie pilotażowe, nieostateczne: okno {dateRange()}, metoda {site.method_version}. Liczby służą do podglądu strony i nie są wynikami do cytowania.</div>
+  )}
+  <main id="main"><slot /></main>
+  <footer class="sec foot"><div class="col wide">
+    <div class="rule" style="padding-top:20px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+      <Logo size={28} credit />
+      <span class="small muted" style="margin:0">Wyniki: {site.license}. Dane o liniach i przystankach: operatorzy (atrybucje na stronach miast). Mapy: © współtwórcy OpenStreetMap (ODbL).</span>
+    </div>
+    <p class="small muted"><b>Niezależność od pracodawców.</b> Projekt nie używa danych, narzędzi ani materiałów żadnego pracodawcy autorów i jest z nimi wyraźnie oddzielony.</p>
+  </div></footer>
+</body>
+</html>

@@ -265,6 +265,7 @@ def build_city(city: str, needed: set[str], day_sha: dict[str, str]) -> dict:
             continue
         stops = pd.read_parquet(d / "stops.parquet")
         stops = stops.dropna(subset=["lat", "lon"])
+        stops = stops[(stops.lat != 0) | (stops.lon != 0)]  # (0, 0) = missing coordinates (Lodz 2026-11: stops 3876, 3877), not a place
         stop_xy = dict(zip(stops.stop_id, zip(stops.lat, stops.lon)))
         names.update(zip(stops.stop_id, stops.stop_name))
         stop_xy_all.update(stop_xy)

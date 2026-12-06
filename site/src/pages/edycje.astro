@@ -1,0 +1,15 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, dateRange } from '../lib/site';
+---
+<Base title="Edycje" nav="edycje/">
+  <section class="sec first"><div class="col">
+    <div class="kicker"><span>Edycje</span></div>
+    <h1 class="h2" style="margin-top:14px">Edycje</h1>
+    <p class="small">Edycje są niezmienne: raz opublikowana edycja nie jest przeliczana, poprawki trafiają do errat. Na razie istnieje jedna, pilotażowa.</p>
+    <table class="data" style="margin-top:20px"><caption>Lista edycji</caption>
+      <thead><tr><th>Edycja</th><th>Okno</th><th>Metoda</th><th>Status</th></tr></thead>
+      <tbody><tr><td>{site.edition}</td><td>{dateRange()}</td><td>{site.method_version}</td><td>{site.status} (nieostateczna)</td></tr></tbody></table>
+    <p class="small">Plan: pełne okno pilotażu 2026-09-01 – 2026-12-18, po nim zamrożenie metody jako ti-1.0 i przegląd operatorów przed publikacją rankingu.</p>
+  </div></section>
+</Base>

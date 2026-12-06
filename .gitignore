@@ -25,3 +25,6 @@ reports/tests/**/*.txt
 *.egg-info/
 _site/
 site-test/node_modules/
+site/src/generated/
+site/public/favicon.svg
+site/test-results/

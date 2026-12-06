@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+import MapView from '../components/MapView.jsx';
+import { site, href, dataUrl } from '../lib/site';
+
+const cfg = {
+  dataBase: dataUrl(''), layer: site.layer, classes: site.speed_classes_kmh, bands: site.bands, preliminary: site.preliminary,
+  cities: site.cities.filter((c) => c.tiles && c.bounds).map((c) => ({ id: c.id, name: c.name, tiles: c.tiles, basemap: null, bounds: c.bounds, geojson: `${c.id}/segments.geojson.gz`, attribution: c.attribution })),
+};
+---
+<Base title="Mapa odcinków" nav="mapa/">
+  <section class="sec first"><div class="col wide">
+    <div class="kicker"><span>Mapa</span></div>
+    <h1 class="h2" style="margin-top:14px">Każdy odcinek w kolorze swojej prędkości</h1>
+    <p class="small">Odcinek to fragment trasy między dwoma kolejnymi przystankami. Kolor to mediana zmierzonej prędkości w wybranym paśmie; kreskowanie oznacza małą próbę, szary brak danych. Kliknij odcinek, żeby zobaczyć szczegóły. Miasta bez kafli w tym podglądzie: {site.cities.filter((c) => !c.tiles).length}.</p>
+    <div class="map-reserve">{cfg.cities.length ? <MapView client:only="react" cfg={cfg} /> : <p class="lead">Brak kafli w tym wydaniu.</p>}</div>
+    <noscript><p class="small">Mapa wymaga JavaScriptu. Dane odcinków są w plikach <a href={href('dane/')}>do pobrania</a>.</p></noscript>
+  </div></section>
+</Base>

@@ -265,3 +265,16 @@ def test_straight_chord_far_longer_than_segment_is_dropped_and_counted(geom_stor
     assert [f["properties"]["seg_id"] for f in feats] == ["A>B"]
     assert cnt["straight_dropped_implausible"] == 1 and cnt["straight_dropped_examples"] == ["B>C"]
     assert cnt["segments_no_geometry"] == 1 and cnt["no_geometry_long"] == 0  # reported apart, does not fail the >= 200 m acceptance
+
+
+def test_stop_at_0_0_is_missing_coordinates_not_a_place(geom_store):
+    import pandas as pd
+
+    z = geom_store / "s.zip"
+    _gtfs_zip(z, shape=False)
+    G.extract(z, G.GEOM / "sha1")
+    stops = pd.read_parquet(G.GEOM / "sha1" / "stops.parquet")
+    stops.loc[stops.stop_id == "B", ["lat", "lon"]] = 0.0  # as stops 3876/3877 in the Lodz static of 2026-11
+    stops.to_parquet(G.GEOM / "sha1" / "stops.parquet", index=False)
+    out = G.build_city("x", {"A>B", "B>C"}, {"2026-09-01": "sha1"})
+    assert out["geom"] == {}  # both segments touch stop B: no 6000 km line, no geometry

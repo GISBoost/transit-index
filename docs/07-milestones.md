@@ -118,6 +118,7 @@ Jesteś agentem M4. Przeczytaj CLAUDE.md, docs/04 (sekcja 4), docs/06 (sekcje 1 
 **Wejście:** `docs/06`, zaimportowany design w `design/` (bez kopiowania do `site/`).
 **Wyjście (uzupełnione po ADR-0008):** strona miasta z siatką „tydzień jak plan lekcji” (`week.json`), W3a, najwolniejszymi ulicami, odcinkami „szybciej pieszo/rowerem”, przyrostem opóźnienia per linia i animacją godzinową; sześć wymiarów w przełączniku rankingu (W7 zgodnie z wynikiem testu); zdanie o niezależności od pracodawców. **Kolejność publikacji (propozycja):** najpierw metodyka, mapy i strony miast bez rankingu, ranking po przeglądzie operatorów (M7).
 Astro, trasy z `docs/06` §3, prerender, mapa z filtrami i widokiem tabelarycznym, przełącznik PL/EN, workflow Actions do Pages, testy kontraktu z designem (`docs/06` §2).
+**Stan (2026-12-06):** wersja bez rankingu zbudowana i przetestowana lokalnie na danych testowych (`docs/progress.md`, ADR-0009); workflow `site-deploy.yml` napisany, nie uruchomiony; EN, animacje i podkład w M6.
 **Kryteria akceptacji:** build w Actions bez ręcznych kroków; klasy prędkości w tokenach zgodne z `config/metrics.yaml`; brak literalnych kolorów poza tokenami; przykłady z `placeholder: true` blokują deploy; polskie znaki poprawne w każdym foncie stosu; testy mobilne (360x740, 390x844) zaliczone; zmierzony budżet JS z propozycją limitu; komponenty z `design/` jako wyspy React (decyzja autora 2026-09-30).
 
 ```text
