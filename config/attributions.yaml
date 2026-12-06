@@ -6,12 +6,13 @@
 # several operators (docs/licenses.md §3.4).
 license: CC-BY-4.0
 processing_note: "Dane przetworzone przez Transit Index (rekonstrukcja przejazdów z pozycji pojazdów GTFS-RT i rozkładu GTFS, agregacja do wskaźników); nie są danymi operatora."
+processing_note_en: "Data processed by Transit Index (trips reconstructed from GTFS-RT vehicle positions and the GTFS timetable, aggregated to indicators); they are not the operator's data."
 osm_attribution: "(c) OpenStreetMap contributors (ODbL)"
 # W12 population grid (ADR-0008 #5, author decision 2026-12-05): census grid for PL, GHSL elsewhere.
 # scripts/population_grid.py picks the source by the city's country (config/cities.yaml); the manifest
 # copies the matching text into `population_attribution`.
 population:
-  PL: {source: "GUS, Narodowy Spis Powszechny 2021, siatka 250 m (NSP2021_TOT_grid250m)", url: "https://geo.stat.gov.pl/", license: null, license_note: "dane GUS, reuse z podaniem źródła (nazwa licencji do potwierdzenia)", attribution: "Ludność: GUS, NSP 2021, siatka 250 m"}
+  PL: {source: "GUS, Narodowy Spis Powszechny 2021, siatka 250 m (NSP2021_TOT_grid250m)", url: "https://geo.stat.gov.pl/", license: null, license_note: "dane GUS, reuse z podaniem źródła (nazwa licencji do potwierdzenia)", attribution: "Ludność: GUS, NSP 2021, siatka 250 m", attribution_en: "Population: Statistics Poland (GUS), 2021 Census, 250 m grid"}
   default: {source: "JRC GHSL GHS-POP R2023A, epoka 2020, 3 arcsec (~100 m)", url: "https://ghsl.jrc.ec.europa.eu/", license: "CC BY 4.0", attribution: "Population: (c) European Union, GHSL GHS-POP R2023A (CC BY 4.0)"}
 cities:
   lodz:      {source: "Urząd Miasta Łodzi, portal otwarte.miasto.lodz.pl", url: "https://otwarte.miasto.lodz.pl/", license: null, license_note: "portal: użycie także komercyjne z podaniem źródła (nazwa licencji nie podana)", obligations: "atrybucja", verified: false}

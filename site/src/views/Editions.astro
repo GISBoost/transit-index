@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, mk, dateRange, type Lang } from '../lib/site';
+const { lang } = Astro.props as { lang: Lang };
+const { L } = mk(lang);
+---
+<Base lang={lang} path="edycje/" title={L('Edycje', 'Editions')} nav="edycje/">
+  <section class="sec first"><div class="col">
+    <div class="kicker"><span>{L('Edycje', 'Editions')}</span></div>
+    <h1 class="h2" style="margin-top:14px">{L('Edycje', 'Editions')}</h1>
+    <p class="small">{L('Edycje są niezmienne: raz opublikowana edycja nie jest przeliczana, poprawki trafiają do errat. Na razie istnieje jedna, pilotażowa.', 'Editions are immutable: a published edition is not recomputed, corrections go into errata. For now there is a single, pilot edition.')}</p>
+    <table class="data" style="margin-top:20px"><caption>{L('Lista edycji', 'List of editions')}</caption>
+      <thead><tr><th>{L('Edycja', 'Edition')}</th><th>{L('Okno', 'Window')}</th><th>{L('Metoda', 'Method')}</th><th>Status</th></tr></thead>
+      <tbody><tr><td>{site.edition}</td><td>{dateRange()}</td><td>{site.method_version}</td><td>{site.status} ({L('nieostateczna', 'not final')})</td></tr></tbody></table>
+    <p class="small">{L('Plan: pełne okno pilotażu 2026-09-01 – 2026-12-18, po nim zamrożenie metody jako ti-1.0 i przegląd operatorów przed publikacją rankingu.', 'Plan: the full pilot window 2026-09-01 to 2026-12-18, then the method is frozen as ti-1.0 and operators review the results before the ranking is published.')}</p>
+  </div></section>
+</Base>

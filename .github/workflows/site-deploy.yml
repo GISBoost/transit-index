@@ -48,11 +48,10 @@ jobs:
       - name: Site data and generated config
         run: python scripts/site_prepare.py --edition ${{ inputs.edition }} --src stage/${{ inputs.edition }}
       - run: npm ci --prefix site
-      - run: npm run build --prefix site
+      - run: npx --prefix site playwright-core install --with-deps chromium
+      - run: npm run build --prefix site     # also renders the Open Graph images (scripts/og.mjs, needs Chromium)
       - name: Tests (contract, mobile 360x740 / 390x844 / 768x1024, axe, JS budget)
-        run: |
-          npx --prefix site playwright-core install chromium
-          npm test --prefix site
+        run: npm test --prefix site
       - name: "Size check (docs/06 §5, fails above the ceiling)"
         run: |
           mb=$(du -sm site/dist | cut -f1)

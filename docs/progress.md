@@ -2,6 +2,15 @@
 
 Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na końcu kamienia i jest uzupełniany o werdykt `milestone-reviewer`. Decyzje techniczne: `docs/adr/`, pytania do autora: `docs/decisions-needed.md`.
 
+## M6: EN, OG, animacja, audyt (2026-12-06, podgląd testowy; `milestone-reviewer` uruchamia autor)
+
+Lokalnie, **niczego nie wdrożono**; dane testowe jak w M5. Raport: `docs/audit-m6.md`.
+- **Co jest:** wersja EN pod `/en/…` (hreflang, przełącznik), obrazy OG 1200×630 per miasto (`site/scripts/og.mjs`, w buildzie), animacja „podróż” z `design/` (GSAP po pierwszym renderze, bez zmian w designie, statyczna przy `prefers-reduced-motion`).
+- **Pomiary:** Lighthouse mobile: Accessibility 100 wszędzie; Performance 100 (`/`, miasto), 86 (`/en/`), **76 (`/mapa/`, TBT 1,2 s: MapLibre)**; SEO 63 = zamierzony `noindex` wydania testowego. axe: 0 naruszeń (PL i EN, dzień i noc). JS `/` 70 kB (117 kB z animacją).
+- **Błędy znalezione i poprawione:** favicona 404 na stronach EN, etykieta linku języka bez widocznego tekstu; test mapy był zależny od `scroll-behavior: smooth` i przesunięcia visual viewport (poprawka tylko w teście).
+- **Nie sprawdzone:** Firefox/Safari, prawdziwy telefon, klawiatura na mapie, tłumaczenia EN (robocze, do przeglądu autora; nazwy wymiarów EN do D14).
+- Testy: pytest 92 przechodzi, 2 pominięte; `npm test` 17/17.
+
 ## M5: serwis Astro bez rankingu (2026-12-06, podgląd testowy; `milestone-reviewer` uruchamia autor)
 
 Wersja lokalna, **niczego nie wdrożono**; dane to próba Actions (Łódź i Poznań, okno 02–28.11, `ti-1.0-draft`), więc wszystkie strony niosą baner „Dane testowe”, a ranking nie istnieje (wszystkie miasta `excluded`).

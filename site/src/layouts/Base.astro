@@ -2,43 +2,65 @@
 import '../styles/global.css';
 import { Logo } from '@design/components/brand/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
-import { site, href, dateRange } from '../lib/site';
+import { site, mk, dateRange, href as root, type Lang } from '../lib/site';
 
-interface Props { title: string; description?: string; nav?: string; wide?: boolean }
-const { title, description = 'Indeks jakości transportu publicznego: rankingi i mapy odcinków liczone z pozycji pojazdów (GTFS-Realtime).', nav = '' } = Astro.props;
-const items = [['', 'Miasta'], ['mapa/', 'Mapa'], ['metodyka/', 'Metodyka'], ['jakosc/', 'Jakość danych'], ['dane/', 'Dane'], ['edycje/', 'Edycje']];
+interface Props { title: string; description?: string; nav?: string; journey?: boolean; lang?: Lang; path?: string; image?: string }
+const { title, description, nav = '', journey = false, lang = 'pl', path = '', image = 'default' } = Astro.props;
+const { L, href, alt } = mk(lang);
+const desc = description ?? L('Indeks jakości transportu publicznego: rankingi i mapy odcinków liczone z pozycji pojazdów (GTFS-Realtime).', 'Public transport quality index: rankings and segment maps computed from vehicle positions (GTFS-Realtime).');
+const items = [['', L('Miasta', 'Cities')], ['mapa/', L('Mapa', 'Map')], ['metodyka/', L('Metodyka', 'Method')], ['jakosc/', L('Jakość danych', 'Data quality')], ['dane/', L('Dane', 'Data')], ['edycje/', L('Edycje', 'Editions')]];
+const abs = (p: string) => new URL(p, Astro.site).href;
 const full = `${title} · Transit Index`;
 ---
 <!doctype html>
-<html lang="pl">
+<html lang={lang}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{full}</title>
-  <meta name="description" content={description} />
+  <meta name="description" content={desc} />
+  <link rel="alternate" hreflang="pl" href={abs(root(path))} />
+  <link rel="alternate" hreflang="en" href={abs(root('en/' + path))} />
+  <link rel="canonical" href={abs(href(path))} />
+  <meta property="og:title" content={full} />
+  <meta property="og:description" content={desc} />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content={abs(root(`og/${image}.png`))} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta property="og:locale" content={lang === 'en' ? 'en_GB' : 'pl_PL'} />
   <meta name="robots" content={site.preliminary ? 'noindex' : 'index,follow'} />
-  <link rel="icon" href={href('favicon.svg')} type="image/svg+xml" />
+  <link rel="icon" href={root('favicon.svg')} type="image/svg+xml" />
   <script is:inline>try{if(localStorage.getItem('ti-theme')==='night')document.documentElement.setAttribute('data-theme','night');}catch(e){}</script>
 </head>
 <body>
-  <a class="skip" href="#main">Przejdź do treści</a>
+  {journey && <svg id="journey" aria-hidden="true" style="position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible"></svg>}
+  <a class="skip" href="#main">{L('Przejdź do treści', 'Skip to content')}</a>
   <header class="hdr"><div class="hdr-in">
     <a href={href('')} style="text-decoration:none"><Logo size={30} /></a>
-    <nav class="hdr-nav" aria-label="Główna">
+    <nav class="hdr-nav" aria-label={L('Główna', 'Main')}>
       {items.map(([p, l]) => <a href={href(p)} aria-current={nav === p ? 'page' : undefined}>{l}</a>)}
     </nav>
-    <ThemeToggle client:load />
+    <a class="chip" href={alt(path)} hreflang={lang === 'en' ? 'pl' : 'en'} lang={lang === 'en' ? 'pl' : 'en'} aria-label={L('EN: English version of this page', 'PL: wersja polska tej strony')} style="min-width:44px;justify-content:center">{lang === 'en' ? 'PL' : 'EN'}</a>
+    <ThemeToggle client:load lang={lang} />
   </div></header>
   {site.preliminary && (
-    <div class="banner" role="note"><b>Dane testowe</b>Wydanie pilotażowe, nieostateczne: okno {dateRange()}, metoda {site.method_version}. Liczby służą do podglądu strony i nie są wynikami do cytowania.</div>
+    <div class="banner" role="note"><b>{L('Dane testowe', 'Test data')}</b>{L(`Wydanie pilotażowe, nieostateczne: okno ${dateRange()}, metoda ${site.method_version}. Liczby służą do podglądu strony i nie są wynikami do cytowania.`, `Pilot edition, not final: window ${dateRange()}, method ${site.method_version}. The figures are for previewing the site and are not results to cite.`)}{site.placeholder_data && L(' Zawiera dane zastępcze (placeholder: true).', ' Contains placeholder data (placeholder: true).')}</div>
   )}
-  <main id="main"><slot /></main>
+  <main id="main" style={journey ? 'position:relative;z-index:1' : undefined}><slot /></main>
   <footer class="sec foot"><div class="col wide">
+    <div class="kicker" data-station="" data-lane="L" data-terminus=""><span>{L('Stacja końcowa', 'Terminus')}</span></div>
     <div class="rule" style="padding-top:20px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
       <Logo size={28} credit />
-      <span class="small muted" style="margin:0">Wyniki: {site.license}. Dane o liniach i przystankach: operatorzy (atrybucje na stronach miast). Mapy: © współtwórcy OpenStreetMap (ODbL).</span>
+      <span class="small muted" style="margin:0">{L('Wyniki', 'Results')}: {site.license}. {L('Dane o liniach i przystankach: operatorzy (atrybucje na stronach miast). Mapy: © współtwórcy OpenStreetMap (ODbL).', 'Line and stop data: operators (attributions on the city pages). Maps: © OpenStreetMap contributors (ODbL).')}</span>
     </div>
-    <p class="small muted"><b>Niezależność od pracodawców.</b> Projekt nie używa danych, narzędzi ani materiałów żadnego pracodawcy autorów i jest z nimi wyraźnie oddzielony.</p>
+    <p class="small muted"><b>{L('Niezależność od pracodawców.', 'Independence from employers.')}</b> {L('Projekt nie używa danych, narzędzi ani materiałów żadnego pracodawcy autorów i jest z nimi wyraźnie oddzielony.', 'The project does not use data, tools or materials of any employer of the authors and is clearly separate from them.')}</p>
   </div></footer>
+  {journey && <script>
+    // the scroll journey (design/ui_kits/landing) loads after first paint; without GSAP the page is simply static
+    const run = () => import('../scripts/journey');
+    ('requestIdleCallback' in window ? (window as any).requestIdleCallback(run) : setTimeout(run, 300));
+  </script>}
 </body>
 </html>

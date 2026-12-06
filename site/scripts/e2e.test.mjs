@@ -18,7 +18,7 @@ const BASE = '/transit-index/';
 const PORT = 4399;
 const withData = site.cities.find((c) => c.has_summary && c.tiles)?.id ?? 'lodz';
 const noData = site.cities.find((c) => !c.has_summary)?.id;
-const routes = ['', 'mapa/', `miasto/${withData}/`, ...(noData ? [`miasto/${noData}/`] : []), 'metodyka/', 'jakosc/', 'dane/', 'edycje/'];
+const routes = ['', 'mapa/', `miasto/${withData}/`, ...(noData ? [`miasto/${noData}/`] : []), 'metodyka/', 'jakosc/', 'dane/', 'edycje/', 'en/', 'en/mapa/', `en/miasto/${withData}/`, 'en/metodyka/'];
 
 function findChromium() {
   if (process.env.PLAYWRIGHT_CHROMIUM) return process.env.PLAYWRIGHT_CHROMIUM;
@@ -108,9 +108,10 @@ test('map: non-zero height on phones, segments drawn, click shows details, URL s
     const n = await p.evaluate(() => window.__tiMap.queryRenderedFeatures({ layers: ['seg-ok'] }).length);
     assert.ok(n > 100, `rendered segments ${n}`);
     await p.locator('#map').scrollIntoViewIfNeeded();
-    await p.waitForTimeout(300);
+    // html has scroll-behavior: smooth: wait until the scroll position stops changing before computing the tap point
+    await p.evaluate(() => new Promise((res) => { let last = -1, n = 0; const t = () => { if (scrollY === last) { if (++n > 5) return res(); } else { n = 0; last = scrollY; } requestAnimationFrame(t); }; t(); }));
     // tap one drawn segment
-    const pt = await p.evaluate(() => { const m = window.__tiMap; const f = m.queryRenderedFeatures({ layers: ['seg-ok'] })[0]; const g = f.geometry.coordinates; const ll = Array.isArray(g[0][0]) ? g[0][Math.floor(g[0].length / 2)] : g[Math.floor(g.length / 2)]; const q = m.project(ll); const r = m.getCanvas().getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y, inView: r.top + q.y > 0 && r.top + q.y < innerHeight }; });
+    const pt = await p.evaluate(() => { const m = window.__tiMap; const f = m.queryRenderedFeatures({ layers: ['seg-ok'] })[0]; const g = f.geometry.coordinates; const ll = Array.isArray(g[0][0]) ? g[0][Math.floor(g[0].length / 2)] : g[Math.floor(g.length / 2)]; const q = m.project(ll); const r = m.getCanvas().getBoundingClientRect(); const vv = window.visualViewport; /* touch input is relative to the visual viewport, which emulation may offset from the layout viewport */ return { x: r.left + q.x - vv.offsetLeft, y: r.top + q.y - vv.offsetTop, inView: r.top + q.y > 0 && r.top + q.y < innerHeight }; });
     assert.ok(pt.inView, `segment point outside the viewport: ${JSON.stringify(pt)}`);
     await p.touchscreen.tap(pt.x, pt.y);
     await p.waitForSelector('.maplibregl-popup', { timeout: 5000 });
@@ -143,10 +144,38 @@ test('accessibility (axe, WCAG 2 A/AA) in day and night editions', async () => {
   assert.deepEqual(bad, []);
 });
 
-test('reduced motion: page loads and nothing animates', async () => {
+test('no console errors, warnings or failed requests on the main routes (both languages)', async () => {
+  const c = await ctx(1280, 800); const bad = [];
+  for (const r of ['', 'en/', 'mapa/', 'en/mapa/', `miasto/${withData}/`, `en/miasto/${withData}/`]) {
+    const p = await c.newPage();
+    p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) bad.push(`${r}: ${m.type()} ${m.text().slice(0, 160)}`); });
+    p.on('response', (x) => { if (x.status() >= 400) bad.push(`${r}: ${x.status()} ${x.url()}`); });
+    await p.goto(url(r), { waitUntil: 'networkidle' }); await p.waitForTimeout(2000);
+    await p.close();
+  }
+  await c.close();
+  assert.deepEqual(bad, []);
+});
+
+test('reduced motion: composition is drawn statically, GSAP is not fetched, nothing animates', async () => {
   const c = await ctx(1280, 800, { reducedMotion: 'reduce' }); const p = await c.newPage();
+  const reqs = []; p.on('request', (r) => reqs.push(r.url()));
   await p.goto(url(''), { waitUntil: 'networkidle' });
+  await p.waitForTimeout(1500);
   assert.equal(await p.evaluate(() => document.getAnimations().length), 0);
+  assert.ok((await p.locator('#journey path').count()) > 10, 'static journey composition missing');
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('#journey path')].filter((e) => e.style.strokeDashoffset && e.style.strokeDashoffset !== '0px').length), 0, 'a path is still hidden (dash offset)');
+  assert.deepEqual(reqs.filter((u) => /gsap|ScrollTrigger/.test(u)), []);
+  await c.close();
+});
+
+test('motion allowed: journey is built and uses transform/opacity/stroke-dashoffset only', async () => {
+  const c = await ctx(1280, 800); const p = await c.newPage();
+  await p.goto(url(''), { waitUntil: 'networkidle' });
+  await p.waitForTimeout(2500);
+  assert.ok((await p.locator('#journey path').count()) > 10);
+  const props = await p.evaluate(() => { const s = new Set(); for (const e of document.querySelectorAll('#journey *')) for (const k of ['strokeDashoffset', 'opacity']) if (e.style[k]) s.add(k); return [...s]; });
+  assert.ok(props.every((k) => ['strokeDashoffset', 'opacity'].includes(k)), JSON.stringify(props));
   await c.close();
 });
 
@@ -176,12 +205,13 @@ test('JS budget of the ranking page `/` (report; fails only when budget.enforce 
     const v = await p.evaluate(() => window.__v);
     const rows = js.map(([n, b]) => ({ file: n, raw: b.length, gzip: zlib.gzipSync(b, { level: 9 }).length, brotli: zlib.brotliCompressSync(b).length }));
     const sum = (k) => rows.reduce((a, x) => a + x[k], 0);
-    reports['/' + r] = { files: rows, total: { raw: sum('raw'), gzip: sum('gzip'), brotli: sum('brotli') }, vitals_4g_cpu4x: { lcp_ms: Math.round(v.lcp), cls: +v.cls.toFixed(4), tbt_ms_proxy: Math.round(v.tbt) }, other_requests: other };
-    console.log(`  JS on /${r}: ${(sum('gzip') / 1024).toFixed(1)} kB gzip, ${(sum('brotli') / 1024).toFixed(1)} kB brotli; LCP ${Math.round(v.lcp)} ms, CLS ${v.cls.toFixed(4)}, TBT~${Math.round(v.tbt)} ms`);
+    const deferred = rows.filter((x) => /^(journey|gsap|ScrollTrigger)\./.test(x.file)).reduce((a, x) => a + x.gzip, 0); // scroll journey (GSAP), loaded after first paint
+    reports['/' + r] = { files: rows, total: { raw: sum('raw'), gzip: sum('gzip'), brotli: sum('brotli') }, deferred_animation_gzip: deferred, initial_gzip: sum('gzip') - deferred, vitals_4g_cpu4x: { lcp_ms: Math.round(v.lcp), cls: +v.cls.toFixed(4), tbt_ms_proxy: Math.round(v.tbt) }, other_requests: other };
+    console.log(`  JS on /${r}: ${(sum('gzip') / 1024).toFixed(1)} kB gzip (initial ${((sum('gzip') - deferred) / 1024).toFixed(1)} + deferred animation ${(deferred / 1024).toFixed(1)}), ${(sum('brotli') / 1024).toFixed(1)} kB brotli; LCP ${Math.round(v.lcp)} ms, CLS ${v.cls.toFixed(4)}, TBT~${Math.round(v.tbt)} ms`);
     await c.close();
   }
   const report = { budget_gzip_kb_ranking_page: cfg.budget.js_gzip_kb_ranking_page, note: 'Playwright/Chromium with CDP throttling (150 ms RTT, 1.6 Mbit/s down, CPU x4); a proxy, not Lighthouse. Single run.', pages: reports };
   fs.writeFileSync(path.join(out, 'budget.json'), JSON.stringify(report, null, 1));
-  if (cfg.budget.enforce) assert.ok(reports['/'].total.gzip / 1024 <= cfg.budget.js_gzip_kb_ranking_page);
+  if (cfg.budget.enforce) assert.ok(reports['/'].initial_gzip / 1024 <= cfg.budget.js_gzip_kb_ranking_page && reports['/'].total.gzip / 1024 <= cfg.budget.js_gzip_kb_total_with_animation);
   assert.ok(reports['/'].total.gzip > 0);
 });

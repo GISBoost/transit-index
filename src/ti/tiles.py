@@ -95,7 +95,7 @@ def city_attribution(city: str) -> dict:
     c = att["cities"][city]
     return {"source": c["source"], "url": c["url"], "license": c.get("license"), "license_note": c.get("license_note"),
             "obligations": c.get("obligations"), "verified": bool(c.get("verified")), "osm": bool(c.get("osm")),
-            "processing_note": att["processing_note"], "results_license": att["license"]}
+            "processing_note": att["processing_note"], "processing_note_en": att.get("processing_note_en"), "results_license": att["license"]}
 
 
 def tippecanoe(geojson_gz: Path, out: Path) -> None:

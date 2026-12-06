@@ -1,0 +1,40 @@
+---
+import Base from '../layouts/Base.astro';
+import MapView from '../components/MapView.jsx';
+import { site, mk, dataUrl, type Lang } from '../lib/site';
+const { lang } = Astro.props as { lang: Lang };
+const { L, href, band } = mk(lang);
+const t = {
+  city: L('Miasto', 'City'), bandLabel: L('Pasmo', 'Band'), hourByHour: L('godzina po godzinie', 'hour by hour'), hourLabel: L('Godzina', 'Hour'),
+  tableView: L('Widok tabelaryczny', 'Table view'), testData: L('Dane testowe (wydanie pilotażowe, nieostateczne).', 'Test data (pilot edition, not final).'),
+  mapOf: L('Mapa odcinków', 'Segment map'), speed: L('Prędkość', 'Speed'), slower: L('wolniej', 'slower'), faster: L('szybciej', 'faster'),
+  noData: L('brak danych', 'no data'), thinSample: L('mała próba', 'small sample'),
+  hourNote: L('Tryb godzinowy: pokazane tylko odcinki z wiarygodną medianą w danej godzinie, reszta to „brak danych”.', 'Hourly mode: only stretches with a reliable median in that hour are coloured, the rest is “no data”.'),
+  source: L('Źródło danych', 'Data source'), results: L('Wyniki', 'Results'), osm: L('współtwórcy OpenStreetMap', 'OpenStreetMap contributors'),
+  noBasemap: L('; podkład mapy w podglądzie lokalnym nie jest ładowany', '; the basemap is not loaded in the local preview'),
+  dataAttr: L('Dane: Transit Index (CC BY 4.0); źródło: ', 'Data: Transit Index (CC BY 4.0); source: '),
+  tileError: L('Błąd wczytywania kafli: ', 'Tile loading error: '), loadError: L('Nie udało się wczytać odcinków: ', 'Could not load the stretches: '), loading: L('Wczytywanie odcinków…', 'Loading stretches…'),
+  search: L('Szukaj przystanku lub linii', 'Search a stop or a line'), slowest: L('Najwolniejsze odcinki w wybranym paśmie (do 200), tylko z wiarygodną medianą. Znaleziono:', 'The slowest stretches in the chosen band (up to 200), only with a reliable median. Found:'),
+  stretches: L('Odcinki', 'Stretches'), fromStop: L('Od przystanku', 'From stop'), toStop: L('Do przystanku', 'To stop'), lines: L('Linie', 'Lines'), length: L('Długość', 'Length'),
+  mode: L('tryb', 'mode'), tram: L('tramwaj', 'tram'), busWord: L('autobus', 'bus'), speedMedian: L('prędkość (mediana)', 'speed (median)'), days: L('dni', 'days'), quality: L('jakość', 'quality'),
+  geometry: L('geometria', 'geometry'), fromShape: L('z kształtu trasy', 'from the route shape'), straightLine: L('prosta między przystankami', 'straight line between stops'),
+  at: L('o', 'at'), noMedianAt: (h: string) => L(`brak wiarygodnej mediany o ${h}:00`, `no reliable median at ${h}:00`),
+  noObsInBand: L('brak obserwacji w paśmie', 'no observations in the band'), bandWord: L('pasmo', 'band'),
+  band: { all: band('all_day'), am: band('am_peak'), mid: band('midday'), pm: band('pm_peak'), eve: band('evening') },
+};
+// functions cannot cross the island boundary: pass the template instead
+const tp = { ...t, noMedianAt: undefined, noMedianTpl: L('brak wiarygodnej mediany o {h}:00', 'no reliable median at {h}:00') };
+const cfg = {
+  lang, t: tp, dataBase: dataUrl(''), layer: site.layer, classes: site.speed_classes_kmh, bands: site.bands, preliminary: site.preliminary,
+  cities: site.cities.filter((c) => c.tiles && c.bounds).map((c) => ({ id: c.id, name: c.name, tiles: c.tiles, basemap: null, bounds: c.bounds, geojson: `${c.id}/segments.geojson.gz`, attribution: { ...c.attribution, processing_note: lang === 'en' && c.attribution.processing_note_en ? c.attribution.processing_note_en : c.attribution.processing_note } })),
+};
+---
+<Base lang={lang} path="mapa/" title={L('Mapa odcinków', 'Segment map')} nav="mapa/">
+  <section class="sec first"><div class="col wide">
+    <div class="kicker"><span>{L('Mapa', 'Map')}</span></div>
+    <h1 class="h2" style="margin-top:14px">{L('Każdy odcinek w kolorze swojej prędkości', 'Every stretch in the colour of its speed')}</h1>
+    <p class="small">{L(`Odcinek to fragment trasy między dwoma kolejnymi przystankami. Kolor to mediana zmierzonej prędkości w wybranym paśmie; kreskowanie oznacza małą próbę, szary brak danych. Kliknij odcinek, żeby zobaczyć szczegóły. Miasta bez kafli w tym podglądzie: ${site.cities.filter((c) => !c.tiles).length}.`, `A stretch is the part of a route between two consecutive stops. Colour is the median measured speed in the chosen band; hatching means a small sample, grey means no data. Click a stretch for details. Cities without tiles in this preview: ${site.cities.filter((c) => !c.tiles).length}.`)}</p>
+    <div class="map-reserve">{cfg.cities.length ? <MapView client:only="react" cfg={cfg} /> : <p class="lead">{L('Brak kafli w tym wydaniu.', 'No tiles in this edition.')}</p>}</div>
+    <noscript><p class="small">{L('Mapa wymaga JavaScriptu. Dane odcinków są w plikach', 'The map needs JavaScript. Stretch data are in the files')} <a href={href('dane/')}>{L('do pobrania', 'for download')}</a>.</p></noscript>
+  </div></section>
+</Base>

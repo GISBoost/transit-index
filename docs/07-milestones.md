@@ -129,6 +129,8 @@ Jesteś agentem M5. Przeczytaj CLAUDE.md i docs/06. Wykorzystaj design z katalog
 
 ## M6 · Wydajność, dostępność, i18n, obrazy OG
 
+**Stan (2026-12-06):** podgląd lokalny gotowy (EN, OG, animacja, audyt: `docs/audit-m6.md`); mapa Performance 76 poniżej celu; niczego nie wdrożono.
+
 **Cel:** twarde budżety i jakość.
 **Wyjście:** audyt Lighthouse i axe z raportem; tłumaczenie EN; generacja obrazów OG per miasto; wdrożenie animacji z projektu Claude Design zgodnie z zasadami technicznymi (`transform`, `opacity`, `prefers-reduced-motion`, bez przejmowania scrolla).
 **Kryteria akceptacji:** budżety z `docs/06` §8; strona w pełni użyteczna bez animacji; nawigacja klawiaturą po mapie; kontrast w obu motywach.

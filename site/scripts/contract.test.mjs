@@ -27,7 +27,8 @@ test('speed classes: tokens in design/ match config/metrics.yaml (5 classes = 4 
   assert.deepEqual(site.speed_classes_kmh, edges);
 });
 
-test('placeholder: true in any published data file blocks the deploy (docs/06 §8)', () => {
+test('placeholder: true in any published data file blocks the deploy (docs/06 §8); a local preview with placeholders is labelled', () => {
+  if (site.placeholder_data) return; // `--allow-placeholder` preview: labelled on every page (next test), never deployed (the workflow does not pass the flag)
   const dir = path.join(root, 'public/data', site.edition);
   const hit = walk(dir).filter((p) => p.endsWith('.json')).filter((p) => /"placeholder"\s*:\s*true/.test(fs.readFileSync(p, 'utf8')));
   assert.deepEqual(hit, []);
@@ -37,7 +38,8 @@ test('preliminary data are marked on every page (banner) when the edition is a d
   const dist = path.join(root, 'dist');
   const pages = walk(dist).filter((p) => p.endsWith('.html'));
   assert.ok(pages.length >= 20, 'dist/ missing: run npm run build first');
-  if (site.preliminary) for (const p of pages) assert.ok(fs.readFileSync(p, 'utf8').includes('Dane testowe'), p);
+  if (site.preliminary) for (const p of pages) assert.ok(fs.readFileSync(p, 'utf8').includes(p.includes(`${path.sep}en${path.sep}`) ? 'Test data' : 'Dane testowe'), p);
+  if (site.placeholder_data) for (const p of pages) assert.ok(/dane zastępcze|placeholder data/.test(fs.readFileSync(p, 'utf8')), `placeholder data not labelled: ${p}`);
 });
 
 test('every city of the edition has a page and the home page links only to cities with data', () => {
@@ -51,4 +53,18 @@ test('no third-party font or script hosts in the build (docs/06 §2 pt 3)', () =
   const dist = path.join(root, 'dist');
   const bad = walk(dist).filter((p) => /\.(html|css|js)$/.test(p)).filter((p) => /fonts\.googleapis|fonts\.gstatic|unpkg\.com|cdn\.jsdelivr/.test(fs.readFileSync(p, 'utf8')));
   assert.deepEqual(bad, []);
+});
+
+test('every Polish page has an English twin with hreflang and a language switch (M6)', () => {
+  const dist = path.join(root, 'dist');
+  const pl = walk(dist).filter((p) => p.endsWith('index.html') && !p.includes(`${path.sep}en${path.sep}`) && !p.includes(`${path.sep}data${path.sep}`)).map((p) => path.relative(dist, p));
+  assert.ok(pl.length >= 22);
+  for (const rel of pl) {
+    const en = path.join(dist, 'en', rel);
+    assert.ok(fs.existsSync(en), `missing EN twin of ${rel}`);
+    const html = fs.readFileSync(en, 'utf8');
+    assert.ok(html.includes('<html lang="en"'), rel);
+    assert.ok(/hreflang="pl"/.test(html) && /hreflang="en"/.test(html), `hreflang missing: ${rel}`);
+    assert.ok(!/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1}[a-ząćęłńóśźż]+ (jest|nie|dla|oraz|miasta)/.test(html.replace(/<(script|style)[\s\S]*?<\/>/g, '').replace(/>[^<]*(Łódź|Kraków|Gdańsk|Poznań|Wilno|Bukareszt|Lublana|Zagrzeb|Nikozja|Praga|Rzym|Lizbona|Turyn|Warszawa|Sofia|Szczecin)[^<]*</g, '><')), `Polish connective words left in ${rel}`);
+  }
 });

@@ -17,13 +17,14 @@ Chromium (Playwright), emulacja telefonu 390×844, CDP: 150 ms RTT, 1,6 Mbit/s, 
 
 | strona | JS gzip | JS brotli | LCP | CLS | TBT (przybliżenie) |
 |---|---|---|---|---|---|
-| `/` (ranking bez mapy) | 68,9 kB | 59,7 kB | 0,8–0,9 s | 0,023 | 40–80 ms |
+| `/` bez animacji (M5) | 68,9 kB | 59,7 kB | 0,8–0,9 s | 0,023 | 40–80 ms |
+| `/` z animacją „podróż” (M6, GSAP + ScrollTrigger w osobnym kawałku ładowanym po pierwszym renderze) | 115,7 kB (69 + 46,7) | 101,9 kB | 0,9 s | 0,023 | 60–70 ms |
 | `/miasto/lodz/` | 68,9 kB | 59,7 kB | 0,7 s | 0,003 | 70 ms |
 | `/mapa/` | 377,9 kB | 314,6 kB | 0,7 s | 0,002 (po zarezerwowaniu wysokości wyspy; wcześniej 0,24) | 160–280 ms |
 
 Rozbicie `/`: `react-dom/client` 65,6 kB gzip, `react` 3,0 kB, przełącznik motywu 1,3 kB, reszta < 1 kB. Własnego kodu poza przełącznikiem praktycznie nie ma, bo strony są statyczne.
 
-**Propozycja limitu: zostaje 100 kB gzip dla strony rankingu bez mapy** (zmierzone 69 kB, zapas 31 kB). Rezerwa: alias Preact obniżyłby `/` o ok. 55 kB, ale zmienia środowisko komponentów z `design/` (nie testowane). Zmiany w `docs/06` §8 nie wprowadzam; `config/site.yaml` ma `enforce: false` (test ostrzega, nie blokuje). Strona z mapą (378 kB) łamie ideę „MapLibre po interakcji” z `docs/06` §4: ładuje się od razu, bo mapa jest treścią strony; na stronach miast mapy nie ma.
+**Propozycja limitu: zostaje 100 kB gzip dla strony rankingu bez mapy** (zmierzone 69 kB, zapas 31 kB), **plus 120 kB łącznie po doładowaniu animacji** (116 kB; kawałek GSAP ma 46,7 kB i jest ładowany po pierwszym renderze, a przy `prefers-reduced-motion` skrypt nie tworzy żadnych tweenów). Bez animacji 100 kB wystarcza. Rezerwa: alias Preact obniżyłby `/` o ok. 55 kB, ale zmienia środowisko komponentów z `design/` (nie testowane). Zmiany w `docs/06` §8 nie wprowadzam; `config/site.yaml` ma `enforce: false` (test ostrzega, nie blokuje). Strona z mapą (378 kB) łamie ideę „MapLibre po interakcji” z `docs/06` §4: ładuje się od razu, bo mapa jest treścią strony; na stronach miast mapy nie ma.
 
 Inne rozmiary: `dist/` 12 MB na danych testowych (kafle 5 MB, fonty ikon 3,5 MB: `material-symbols-sharp` „full”). Czcionka ikon to największy pojedynczy plik poza kaflami; wariant z podziałem na użyte ikony wymaga zmiany w `design/` (Icon.jsx ładuje czcionkę ligaturową), więc zgłaszam to autorowi, nie zmieniam.
 

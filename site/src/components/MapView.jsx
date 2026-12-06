@@ -5,11 +5,10 @@ import { SpeedLegend } from '@design/components/data/SpeedLegend.jsx';
 
 // Map island (docs/06 §4): PMTiles over HTTP range requests, colours read from the design tokens at runtime
 // (CSS custom properties, never literals), state in the URL (?miasto=&pasmo=&h=), table view as the non-WebGL alternative.
-const BAND_NAME = { all: 'cały dzień', am: 'szczyt poranny', mid: 'międzyszczyt', pm: 'szczyt popołudniowy', eve: 'wieczór' };
 const BAND_KEY = { am: 'am_peak', mid: 'midday', pm: 'pm_peak', eve: 'evening' };
 const HOURS = Array.from({ length: 16 }, (_, i) => i + 6);
 const pad = (h) => String(h).padStart(2, '0');
-const nf = (v, d = 1) => (v == null ? 'n/d' : Number(v).toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−'));
+const nfl = (lang) => (v, d = 1) => (v == null ? (lang === 'en' ? 'n/a' : 'n/d') : Number(v).toLocaleString(lang === 'en' ? 'en-GB' : 'pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−'));
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -22,7 +21,7 @@ const widthExpr = () => ['interpolate', ['linear'], ['zoom'], 8, 0.6, 12, 1.6, 1
 const offsetExpr = () => ['interpolate', ['linear'], ['zoom'], 12, 0.8, 15, 3];
 
 function buildStyle(city, cfg, band, hour) {
-  const sources = { segments: { type: 'vector', url: 'pmtiles://' + cfg.dataBase + city.tiles, attribution: 'Dane: Transit Index (CC BY 4.0); źródło: ' + esc(city.attribution.source) } };
+  const sources = { segments: { type: 'vector', url: 'pmtiles://' + cfg.dataBase + city.tiles, attribution: cfg.t.dataAttr + esc(city.attribution.source) } };
   const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': css('--map-base') } }];
   if (city.basemap) {
     sources.base = { type: 'vector', url: 'pmtiles://' + cfg.dataBase + city.basemap, attribution: '© OpenStreetMap contributors (ODbL), Protomaps' };
@@ -46,15 +45,16 @@ function buildStyle(city, cfg, band, hour) {
 }
 
 function popupHtml(p, band, hour, cfg) {
+  const t = cfg.t, nf = nfl(cfg.lang);
   const v = (k) => (p[k] == null || p[k] === 'null' ? 'n/d' : nf(p[k], k === 'length_m' ? 0 : 1));
   let speed;
-  if (hour) speed = p['v_h' + pad(hour)] == null ? `brak wiarygodnej mediany o ${pad(hour)}:00` : `${v('v_h' + pad(hour))} km/h o ${pad(hour)}:00`;
+  if (hour) speed = p['v_h' + pad(hour)] == null ? t.noMedianTpl.replace('{h}', pad(hour)) : `${v('v_h' + pad(hour))} km/h ${t.at} ${pad(hour)}:00`;
   else {
     const q = p['q_' + band];
-    speed = q === 'none' ? `<em>brak obserwacji w paśmie: ${BAND_NAME[band]}</em>` : `${v('v_' + band)} km/h [${esc(q)}], pasmo: ${BAND_NAME[band]}`;
+    speed = q === 'none' ? `<em>${t.noObsInBand}: ${t.band[band]}</em>` : `${v('v_' + band)} km/h [${esc(q)}], ${t.bandWord}: ${t.band[band]}`;
   }
   const routes = (() => { try { return JSON.parse(p.routes).join(', '); } catch (e) { return String(p.routes); } })();
-  return `<strong>${esc(p.from_name)} → ${esc(p.to_name)}</strong><br>tryb: ${esc(p.mode === 'tram' ? 'tramwaj' : 'autobus')}<br>linie: ${esc(routes)}<br>długość: ${v('length_m')} m<br>prędkość (mediana): ${speed}<br>cały dzień: n = ${nf(p.n_all, 0)}, dni = ${p.n_days}, jakość ${esc(p.q_all)}<br>geometria: ${esc(p.geometry_quality === 'shape' ? 'z kształtu trasy' : 'prosta między przystankami')}`;
+  return `<strong>${esc(p.from_name)} → ${esc(p.to_name)}</strong><br>${t.mode}: ${esc(p.mode === 'tram' ? t.tram : t.busWord)}<br>${t.lines}: ${esc(routes)}<br>${t.length}: ${v('length_m')} m<br>${t.speedMedian}: ${speed}<br>${t.band.all}: n = ${nf(p.n_all, 0)}, ${t.days} = ${p.n_days}, ${t.quality} ${esc(p.q_all)}<br>${t.geometry}: ${esc(p.geometry_quality === 'shape' ? t.fromShape : t.straightLine)}`;
 }
 
 function urlState(cfg) {
@@ -71,6 +71,7 @@ export default function MapView({ cfg }) {
   const [table, setTable] = useState(false);
   const [theme, setTheme] = useState(0);
   const [status, setStatus] = useState('');
+  const t = cfg.t;
   const box = useRef(null), mapRef = useRef(null), lib = useRef(null);
   const city = cfg.cities.find((c) => c.id === cityId);
 
@@ -93,7 +94,7 @@ export default function MapView({ cfg }) {
       const map = (mapRef.current = new maplibregl.Map({ container: box.current, style: buildStyle(city, cfg, band, hour), bounds: city.bounds, fitBoundsOptions: { padding: 20 }, attributionControl: { compact: true } }));
       window.__tiMap = map;
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
-      map.on('error', (e) => setStatus('Błąd wczytywania kafli: ' + (e && e.error && e.error.message)));
+      map.on('error', (e) => setStatus(t.tileError + (e && e.error && e.error.message)));
       map.on('click', (e) => {
         const seen = new Set();
         const r = 10; // finger-sized hit area: lines are 1-4 px wide
@@ -110,6 +111,7 @@ export default function MapView({ cfg }) {
   const stateRef = useRef({ band, hour }); stateRef.current = { band, hour };
   useEffect(() => { if (mapRef.current && mapRef.current.isStyleLoaded !== undefined) mapRef.current.setStyle(buildStyle(city, cfg, band, hour)); }, [band, hour, theme]); // eslint-disable-line
 
+  const nf = nfl(cfg.lang);
   const c = cfg.classes;
   const labels = c.map((_, i) => (i === 0 ? `< ${c[0]}` : `${c[i - 1]}–${c[i]}`)).concat(`> ${c[c.length - 1]}`);
   const bandHours = (b) => { const hs = cfg.bands[BAND_KEY[b]]; return hs ? `${pad(Math.min(...hs))}:00–${pad(Math.max(...hs) + 1)}:00` : '06:00–22:00'; };
@@ -117,32 +119,33 @@ export default function MapView({ cfg }) {
   return (
     <div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <label className="ctl"><span>Miasto</span>
+        <label className="ctl"><span>{t.city}</span>
           <select value={cityId} onChange={(e) => setCityId(e.target.value)}>{cfg.cities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label className="ctl"><span>Pasmo</span>
+        <label className="ctl"><span>{t.bandLabel}</span>
           <select value={hour ? 'hour' : band} onChange={(e) => { if (e.target.value === 'hour') setHour(hour || 8); else { setHour(0); setBand(e.target.value); } }}>
-            {Object.keys(BAND_NAME).map((b) => <option key={b} value={b}>{BAND_NAME[b]}{b !== 'all' ? ` (${bandHours(b)})` : ' (06:00–22:00)'}</option>)}
-            <option value="hour">godzina po godzinie</option></select></label>
-        {hour > 0 && <label className="ctl"><span>Godzina: {pad(hour)}:00</span>
+            {Object.keys(t.band).map((b) => <option key={b} value={b}>{t.band[b]}{b !== 'all' ? ` (${bandHours(b)})` : ' (06:00–22:00)'}</option>)}
+            <option value="hour">{t.hourByHour}</option></select></label>
+        {hour > 0 && <label className="ctl"><span>{t.hourLabel}: {pad(hour)}:00</span>
           <input type="range" min="6" max="21" step="1" value={hour} onChange={(e) => setHour(Number(e.target.value))} aria-valuetext={`${pad(hour)}:00`} /></label>}
-        <button type="button" className="chip" aria-pressed={table} onClick={() => setTable(!table)}>Widok tabelaryczny</button>
+        <button type="button" className="chip" aria-pressed={table} onClick={() => setTable(!table)}>{t.tableView}</button>
       </div>
-      {cfg.preliminary && <p className="small muted" style={{ marginTop: 10 }}>Dane testowe (wydanie pilotażowe, nieostateczne).</p>}
+      {cfg.preliminary && <p className="small muted" style={{ marginTop: 10 }}>{t.testData}</p>}
       <div role="status" className="small" style={{ minHeight: 0 }}>{status}</div>
       {!table && (<>
-        <div ref={box} id="map" role="application" aria-label={`Mapa odcinków: ${city.name}`} style={{ marginTop: 12, border: '2px solid var(--ink)' }} />
+        <div ref={box} id="map" role="application" aria-label={`${t.mapOf}: ${city.name}`} style={{ marginTop: 12, border: '2px solid var(--ink)' }} />
         <div style={{ background: 'var(--map-base)', borderTop: 0, border: '2px solid var(--ink)', borderTopWidth: 0, padding: 16 }}>
-          <SpeedLegend title="Prędkość" labels={labels} slowLabel="wolniej" fastLabel="szybciej" noDataLabel="brak danych" thinLabel="mała próba" />
-          {hour > 0 && <p className="small muted" style={{ margin: '8px 0 0' }}>Tryb godzinowy: pokazane tylko odcinki z wiarygodną medianą w danej godzinie, reszta to „brak danych”.</p>}
+          <SpeedLegend title={t.speed} labels={labels} slowLabel={t.slower} fastLabel={t.faster} noDataLabel={t.noData} thinLabel={t.thinSample} />
+          {hour > 0 && <p className="small muted" style={{ margin: '8px 0 0' }}>{t.hourNote}</p>}
         </div>
       </>)}
       {table && <SegmentTable city={city} cfg={cfg} band={band} hour={hour} />}
-      <p className="small muted">Źródło danych: {city.attribution.source}. {city.attribution.processing_note} Wyniki {city.attribution.results_license}. © współtwórcy OpenStreetMap (ODbL){city.basemap ? '' : '; podkład mapy w podglądzie lokalnym nie jest ładowany'}.</p>
+      <p className="small muted">{t.source}: {city.attribution.source}. {city.attribution.processing_note} {t.results} {city.attribution.results_license}. © {t.osm} (ODbL){city.basemap ? '' : t.noBasemap}.</p>
     </div>
   );
 }
 
 function SegmentTable({ city, cfg, band, hour }) {
+  const t = cfg.t, nf = nfl(cfg.lang);
   const [rows, setRows] = useState(null), [q, setQ] = useState(''), [err, setErr] = useState('');
   useEffect(() => {
     (async () => {
@@ -153,7 +156,7 @@ function SegmentTable({ city, cfg, band, hour }) {
         // a server may send .gz with Content-Encoding: gzip (the browser then already inflated it): sniff the magic bytes
         const txt = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf);
         setRows(JSON.parse(txt).features.map((f) => f.properties));
-      } catch (e) { setErr('Nie udało się wczytać odcinków: ' + e.message); }
+      } catch (e) { setErr(cfg.t.loadError + e.message); }
     })();
   }, [city.id]); // eslint-disable-line
   const key = hour ? 'v_h' + pad(hour) : 'v_' + band;
@@ -164,13 +167,13 @@ function SegmentTable({ city, cfg, band, hour }) {
       .sort((a, b) => a[key] - b[key]).slice(0, 200);
   }, [rows, q, key]);
   if (err) return <p role="alert">{err}</p>;
-  if (!rows) return <p>Wczytywanie odcinków…</p>;
+  if (!rows) return <p>{t.loading}</p>;
   return (
     <div style={{ marginTop: 12 }}>
-      <label className="ctl"><span>Szukaj przystanku lub linii</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-      <p className="small">Najwolniejsze odcinki w wybranym paśmie (do 200), tylko z wiarygodną medianą. Znaleziono: {shown.length}.</p>
-      <div className="scroll-x"><table className="data"><caption>Odcinki: {city.name}</caption>
-        <thead><tr><th>Od przystanku</th><th>Do przystanku</th><th>Linie</th><th className="num">Długość (m)</th><th className="num">Prędkość (km/h)</th><th className="num">n (cały dzień)</th></tr></thead>
+      <label className="ctl"><span>{t.search}</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <p className="small">{t.slowest} {shown.length}.</p>
+      <div className="scroll-x"><table className="data"><caption>{t.stretches}: {city.name}</caption>
+        <thead><tr><th>{t.fromStop}</th><th>{t.toStop}</th><th>{t.lines}</th><th className="num">{t.length} (m)</th><th className="num">{t.speed} (km/h)</th><th className="num">n ({t.band.all})</th></tr></thead>
         <tbody>{shown.map((p) => <tr key={p.seg_id}><td>{p.from_name}</td><td>{p.to_name}</td><td>{(() => { try { return JSON.parse(p.routes).join(', '); } catch (e) { return p.routes; } })()}</td><td className="num">{nf(p.length_m, 0)}</td><td className="num">{nf(p[key])}</td><td className="num">{nf(p.n_all, 0)}</td></tr>)}</tbody></table></div>
     </div>
   );

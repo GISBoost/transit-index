@@ -1,22 +1,4 @@
 ---
-import Base from '../layouts/Base.astro';
-import { site, readJson, nf, STATUS_PL, REASON_PL, DAY_REASON_PL } from '../lib/site';
-const Q = readJson('quality.json');
-const rows = Q.cities.map((c) => {
-  const by = {};
-  for (const d of c.days.excluded ?? []) by[d.reason] = (by[d.reason] ?? 0) + 1;
-  return { ...c, by, name: site.cities.find((x) => x.id === c.city)?.name ?? c.city };
-});
+import Quality from '../views/Quality.astro';
 ---
-<Base title="Jakość danych" nav="jakosc/">
-  <section class="sec first"><div class="col wide">
-    <div class="kicker"><span>Jakość danych</span></div>
-    <h1 class="h2" style="margin-top:14px">Co się stało z dniami i miastami</h1>
-    <p class="small">Dla każdego miasta: ile dni roboczych okna jest ważnych i dlaczego pozostałe odpadły. Okno {Q.window.from}–{Q.window.to}. W tym podglądzie tylko miasta z obliczeniami w teście pilotażowym mają dane; w pozostałych dni mają powód „brak danych dnia”, co nie jest oceną miasta.</p>
-    <div class="scroll-x" style="margin-top:24px"><table class="data"><caption>Dni ważne i odrzucone według powodu</caption>
-      <thead><tr><th>Miasto</th><th>Status</th><th class="num">Ważne</th><th>Odrzucone według powodu</th></tr></thead>
-      <tbody>{rows.map((c) => <tr><td>{c.name}</td><td><span class={`status ${c.status}`}>{STATUS_PL[c.status]}</span></td><td class="num">{c.days.n_valid} z {c.days.window_weekdays_elapsed}</td>
-        <td>{Object.entries(c.by).length ? Object.entries(c.by).map(([r, n]) => `${DAY_REASON_PL[r] ?? r}: ${n}`).join('; ') : '—'}{c.reasons.length ? <span class="flag"> · {c.reasons.map((r) => REASON_PL[r] ?? r).join('; ')}</span> : ''}</td></tr>)}</tbody></table></div>
-    <p class="small muted">Źródło: quality.json wydania {site.edition}.</p>
-  </div></section>
-</Base>
+<Quality lang="pl" />

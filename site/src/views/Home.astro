@@ -1,0 +1,80 @@
+---
+import Base from '../layouts/Base.astro';
+import { Stat } from '@design/components/data/Stat.jsx';
+import { LineBullet } from '@design/components/transit/LineBullet.jsx';
+import { site, mk, dateRange, type Lang } from '../lib/site';
+
+const { lang } = Astro.props as { lang: Lang };
+const { L, href, status, reason, nf } = mk(lang);
+const nRanked = site.cities.filter((c) => c.status === 'ranked').length;
+const nLimited = site.cities.filter((c) => c.status === 'limited').length;
+const need = site.gate.limited.min_valid_days;
+const dims = [
+  [L('Prędkość', 'Speed'), L('Jak szybko jedzie pojazd na odcinku między przystankami (km/h), łącznie z postojami.', 'How fast a vehicle moves on a stretch between stops (km/h), including dwell times.')],
+  [L('Obciążenie szczytu', 'Peak-hour load'), L('O ile wolniej jedzie w godzinach szczytu niż poza nim.', 'How much slower vehicles run in the peak hours than outside them.')],
+  [L('Przewidywalność', 'Predictability'), L('Ile zapasu czasu trzeba brać: rozrzut czasu przejazdu P85/P50.', 'How much spare time to allow: the spread of travel time, P85/P50.')],
+  [L('Punktualność', 'Punctuality'), L('Udział przyjazdów o czasie, tam gdzie pasażer patrzy w rozkład (kursy rzadsze niż co 10 min).', 'Share of arrivals on time where passengers look at the timetable (services less frequent than every 10 min).')],
+  [L('Regularność', 'Regularity'), L('Nadmiar czasu oczekiwania tam, gdzie pasażer nie patrzy w rozkład (kursy częste).', 'Excess waiting time where passengers do not look at the timetable (frequent services).')],
+  [L('Oferta', 'Service'), L('Ilu mieszkańców ma blisko częsty transport według rozkładu. Mierzy rozkład, nie wykonanie.', 'How many residents live near frequent service according to the timetable. It measures the timetable, not what was run.')],
+];
+---
+<Base lang={lang} path="" title={L('Jak naprawdę jeździ komunikacja miejska', 'How public transport really runs')} nav="" journey>
+  <section class="sec first"><div class="col" data-content-edge="">
+    <div class="kicker"><LineBullet label="1" line="vermilion" size="sm" /><span>{L('Wydanie pilotażowe', 'Pilot edition')} · {dateRange()}</span></div>
+    <h1 class="h1">{L('Jak naprawdę jeździ komunikacja miejska', 'How public transport really runs')}</h1>
+    <p class="lead">{L(`Jakość autobusów i tramwajów w ${site.cities.length} miastach, policzona z pozycji pojazdów, nie z rozkładu. Sześć osobnych wymiarów, bez jednej oceny zbiorczej.`, `The quality of buses and trams in ${site.cities.length} cities, computed from vehicle positions, not from the timetable. Six separate dimensions, no single overall score.`)}</p>
+    <div data-station="" data-lane="R" style="margin-top:40px">
+      <Stat size="xl" value={String(nRanked)} unit={L(`z ${site.cities.length}`, `of ${site.cities.length}`)} label={L(`miast w rankingu. Ranking powstanie po zamknięciu okna pomiarowego i po przeglądzie operatorów; miasto trafia do rankingu od ${site.gate.ranked.min_valid_days} ważnych dni, z flagą „ograniczony” od ${need}.`, `cities in the ranking. The ranking will appear once the measurement window is closed and operators have reviewed it; a city is ranked from ${site.gate.ranked.min_valid_days} valid days, flagged “limited” from ${need}.`)} misregister />
+    </div>
+  </div></section>
+
+  <section id="miasta" class="sec"><div class="col">
+    <div class="kicker" data-station="" data-lane="L"><LineBullet label="2" line="yellow" size="sm" /><span>{L('Miasta pilotażu', 'Pilot cities')}</span></div>
+    <h2 class="h2">{L('Stan miast w tym wydaniu', 'City status in this edition')}</h2>
+    <p class="small">{L(`Status wynika z bramki jakości (config/metrics.yaml): liczby ważnych dni, pokrycia sieci i znanych wad feedu. ${nLimited} miast ma status „ograniczony”. Miasto poza rankingiem pokazuje dane tylko do wglądu, z powodem.`, `The status comes from the quality gate (config/metrics.yaml): the number of valid days, network coverage and known feed defects. ${nLimited} cities are “limited”. A city outside the ranking shows its data for reference only, with the reason.`)}</p>
+    <div class="scroll-x" style="margin-top:24px">
+      <table class="data">
+        <caption>{L(`${site.cities.length} miast pilotażu: status, ważne dni i powód`, `${site.cities.length} pilot cities: status, valid days and reason`)}</caption>
+        <thead><tr><th>{L('Miasto', 'City')}</th><th>Status</th><th class="num">{L('Ważne dni', 'Valid days')}</th><th>{L('Powód / uwaga', 'Reason / note')}</th></tr></thead>
+        <tbody>
+          {site.cities.map((c) => (
+            <tr>
+              <td>{c.has_summary ? <a href={href(`miasto/${c.id}/`)}>{c.name}</a> : c.name}</td>
+              <td><span class={`status ${c.status}`}>{status(c.status)}</span></td>
+              <td class="num">{c.n_valid_days ?? nf(null)} {L('z', 'of')} {need}</td>
+              <td>{c.reasons.length ? c.reasons.map((r) => reason(r)).join('; ') : '—'}{!c.has_summary && <span class="flag"> · {L('brak obliczeń w tym przebiegu', 'not computed in this run')}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div></section>
+
+  <section class="sec"><div class="col">
+    <div class="kicker" data-station="" data-lane="R"><LineBullet label="3" line="sky" size="sm" /><span>{L('Co mierzymy', 'What we measure')}</span></div>
+    <h2 class="h2">{L('Sześć wymiarów, każdy osobno', 'Six dimensions, each on its own')}</h2>
+    <p class="lead">{L('Każdy wymiar ma własny ranking, liczbę obserwacji i status jakości. Nie sumujemy ich w jedną liczbę.', 'Each dimension has its own ranking, number of observations and quality status. We do not add them into a single number.')}</p>
+    <div class="grid2">
+      {dims.map(([h, d], i) => (
+        <div class="rule" style="padding-top:14px;display:flex;gap:12px">
+          <LineBullet label={String(i + 1)} line="black" size="sm" />
+          <div><b style="font-size:18px;letter-spacing:-0.01em">{h}</b><p class="small" style="margin:6px 0 0">{d}</p></div>
+        </div>
+      ))}
+    </div>
+  </div></section>
+
+  <section id="ograniczenia" class="sec"><div class="col">
+    <div class="kicker" data-station="" data-lane="L"><LineBullet label="4" line="blue" size="sm" /><span>{L('Uczciwie', 'Honestly')}</span></div>
+    <h2 class="h2">{L('Czego te dane nie mówią', 'What these data do not tell you')}</h2>
+    <div class="grid2">
+      <div class="rule" style="padding-top:14px"><b>{L('To rekonstrukcja.', 'It is a reconstruction.')}</b><p class="small" style="margin:6px 0 0">{L('Pojazdy raportują pozycję co ok. 60 s. Przejazd między odczytami odtwarzamy, nie mierzymy go wprost. Pojazd, który znika z feedu, nie wnosi obserwacji, więc wyniki mogą być optymistyczne.', 'Vehicles report their position about every 60 s. We rebuild the trip between readings, we do not measure it directly. A vehicle that vanishes from the feed adds no observations, so results may be optimistic.')}</p></div>
+      <div class="rule" style="padding-top:14px"><b>{L('Nie każdy odcinek ma próbę.', 'Not every stretch has a sample.')}</b><p class="small" style="margin:6px 0 0">{L('Odcinki z małą próbą oznaczamy kreskowaniem; odcinki bez obserwacji w paśmie są szare, a nie „wolne”.', 'Stretches with a small sample are hatched; stretches without observations in a band are grey, not “slow”.')}</p></div>
+      <div class="rule" style="padding-top:14px"><b>{L('Strumienie mają luki.', 'Feeds have gaps.')}</b><p class="small" style="margin:6px 0 0">{L('Gdy nagranie lub rozkład danego dnia jest niekompletne, dzień odpada z okna, a miasto może wypaść z rankingu.', 'When the recording or the timetable of a day is incomplete, the day drops out of the window and the city may fall out of the ranking.')}</p></div>
+      <div class="rule" style="padding-top:14px"><b>{L('Oferta to rozkład.', 'Service is the timetable.')}</b><p class="small" style="margin:6px 0 0">{L('Wymiar „Oferta” mówi, co obiecuje rozkład, nie ile kursów faktycznie wyjechało. Waży mieszkańców, nie pasażerów.', 'The “Service” dimension says what the timetable promises, not how many trips actually ran. It weights residents, not passengers.')}</p></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:28px">
+      <a class="chip" href={href('metodyka/')}>{L('Metodyka', 'Method')}</a><a class="chip" href={href('jakosc/')}>{L('Jakość danych', 'Data quality')}</a><a class="chip" href={href('mapa/')}>{L('Mapa odcinków', 'Segment map')}</a>
+    </div>
+  </div></section>
+</Base>

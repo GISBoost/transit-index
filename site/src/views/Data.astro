@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, dataUrl, dataPath, mk, type Lang } from '../lib/site';
+import fs from 'node:fs';
+const { lang } = Astro.props as { lang: Lang };
+const { L, nf } = mk(lang);
+const size = (p: string) => { try { return fs.statSync(dataPath(p)).size; } catch { return 0; } };
+const rows = [['manifest.json', L('manifest edycji: wersja metody, okno, sumy kontrolne, atrybucje', 'edition manifest: method version, window, checksums, attributions')], ['quality.json', L('jakość danych per miasto i dzień', 'data quality per city and day')], ['ranking.json', L('rankingi i miasta poza rankingiem (z powodem)', 'rankings and cities outside the ranking (with the reason)')]];
+const files = [['summary.json', L('wskaźniki miasta', 'city indicators')], ['hourly.json', L('profil godzinowy prędkości', 'hourly speed profile')], ['week.json', L('siatka tydzień × godzina', 'week × hour grid')], ['lines.csv', L('wskaźniki per linia', 'indicators per line')], ['streets.json', L('najwolniejsze ulice', 'slowest streets')], ['segments.geojson.gz', L('odcinki z geometrią i prędkościami (GeoJSON, gzip)', 'stretches with geometry and speeds (GeoJSON, gzip)')]];
+const has = (c, f) => (f === 'summary.json' ? c.has_summary : f === 'week.json' ? c.has_week : f === 'lines.csv' ? c.has_lines : f === 'streets.json' ? c.has_streets : f === 'segments.geojson.gz' ? c.has_geojson : true);
+---
+<Base lang={lang} path="dane/" title={L('Dane do pobrania', 'Downloads')} nav="dane/">
+  <section class="sec first"><div class="col wide">
+    <div class="kicker"><span>{L('Dane', 'Data')}</span></div>
+    <h1 class="h2" style="margin-top:14px">{L('Dane do pobrania', 'Downloads')}</h1>
+    <p class="small">{L(`Wyniki: ${site.license}. Pliki wydania ${site.edition} (${site.method_version}, status: ${site.status}). Wydanie testowe: do podglądu, nie do cytowania. Eksport GeoPackage i CSV rankingu jest w planie, na razie dostępne są pliki robocze poniżej. Pełne zestawy starszych wydań i dane wejściowe trafią do release'ów repozytorium.`, `Results: ${site.license}. Files of edition ${site.edition} (${site.method_version}, status: ${site.status}). Test edition: for preview, not for citing. GeoPackage and ranking CSV exports are planned; for now the working files below are available. Full sets of older editions and input data will go to the repository releases.`)}</p>
+    <div class="scroll-x" style="margin-top:24px"><table class="data"><caption>{L('Pliki wydania', 'Edition files')}</caption>
+      <thead><tr><th>{L('Plik', 'File')}</th><th>{L('Zawartość', 'Content')}</th><th class="num">{L('Rozmiar (kB)', 'Size (kB)')}</th></tr></thead>
+      <tbody>
+        {rows.map(([f, d]) => <tr><td><a href={dataUrl(f)}>{f}</a></td><td>{d}</td><td class="num">{nf(size(f) / 1000, 0)}</td></tr>)}
+        {site.cities.filter((c) => c.has_summary).flatMap((c) => files.filter(([f]) => has(c, f) && size(`${c.id}/${f}`) > 0).map(([f, d]) => <tr><td><a href={dataUrl(`${c.id}/${f}`)}>{c.id}/{f}</a></td><td>{c.name}: {d}</td><td class="num">{nf(size(`${c.id}/${f}`) / 1000, 0)}</td></tr>))}
+      </tbody></table></div>
+  </div></section>
+</Base>
