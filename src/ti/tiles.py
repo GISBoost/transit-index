@@ -31,8 +31,9 @@ def build_features(stats: pd.DataFrame, dim: pd.DataFrame, geom: dict, names: di
     nd, cd = cfg["value_decimals"], cfg["coordinate_decimals"]
     by = {b: g.set_index("seg_id") for b, g in stats.groupby("band")}
     dim = dim.set_index("seg_id")
-    feats, no_geom, no_name, lost, downgraded, no_stats = [], 0, 0, [], 0, 0
+    feats, no_geom, no_name, lost, downgraded, no_stats, implausible = [], 0, 0, [], 0, 0, []
     lo, hi = cfg["length_ratio_bounds"]
+    straight_max = cfg["straight_max_length_ratio"]
     min_len = cfg["tiles"]["acceptance_min_length_m"]
     all_len = by["all_day"]["length_m"] if "all_day" in by else pd.Series(dtype=float)
     for sid, row in dim.iterrows():
@@ -53,6 +54,11 @@ def build_features(stats: pd.DataFrame, dim: pd.DataFrame, geom: dict, names: di
         ratio = G.length_m(coords) / float(allr.length_m)
         if q == "shape" and not lo <= ratio <= hi:  # implausible cut (loop/detour): straight between the cut's ends
             q, coords, downgraded = "straight", coords[[0, -1]], downgraded + 1
+            ratio = G.length_m(coords) / float(allr.length_m)
+        if q == "straight" and ratio > straight_max:  # chord far longer than the measured segment: a stop has wrong coordinates
+            implausible.append(sid)
+            no_geom += 1  # not in `lost`: the acceptance criterion is about drawable segments; these are reported apart
+            continue
         p = {"seg_id": sid, "from_stop_id": a, "to_stop_id": b, "from_name": fn or a, "to_name": tn or b,
              "mode": str(row.primary_mode), "routes": sorted(str(r) for r in row.routes),
              "length_m": round(float(allr.length_m), 1),
@@ -71,7 +77,7 @@ def build_features(stats: pd.DataFrame, dim: pd.DataFrame, geom: dict, names: di
         feats.append({"type": "Feature", "geometry": {"type": "LineString", "coordinates": np.round(coords, cd).tolist()},
                       "properties": p})
     return feats, {"segments_no_geometry": no_geom, "stop_names_missing": no_name,
-                   "segments_without_all_day_row": no_stats, "shape_downgraded_length_ratio": downgraded, "no_geometry_long": len(lost), "no_geometry_long_examples": sorted(lost)[:5]}
+                   "segments_without_all_day_row": no_stats, "shape_downgraded_length_ratio": downgraded, "straight_dropped_implausible": len(implausible), "straight_dropped_examples": sorted(implausible)[:5], "no_geometry_long": len(lost), "no_geometry_long_examples": sorted(lost)[:5]}
 
 
 def write_geojson_gz(feats: list[dict], path: Path) -> None:

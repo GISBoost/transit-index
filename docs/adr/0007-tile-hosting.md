@@ -54,3 +54,18 @@ Nie zmierzony (workflow nie był jeszcze uruchomiony na GitHubie). Szacunek z lo
 - Powiększenie liczby miast lub edycji rośnie liniowo (kilka MB na miasto na edycję); przy stu edycjach trzeba przejść na release'y (punkt 2).
 - Ranking, bramka i publikacja wyników nie są dotknięte; strona testowa jest oznaczona jako techniczna i nie zawiera rankingów.
 - GitHub Pages dla repo prywatnego wymaga płatnego planu; przy repo publicznym nie ma tego ograniczenia.
+
+## Uzupełnienie (2026-12-06): pola godzinowe `v_h06…v_h21` i rozmiar (ADR-0008, M4)
+
+**Decyzja: pola godzinowe zostają w tym samym pliku `<miasto>.pmtiles`** (bez osobnych kafli godzinowych). Pole jest tylko dla komórek `q = ok`, brak pola = brak danych (`docs/03` §4.7).
+
+Pomiar na artefaktach Actions (run 47517518033, Łódź i Poznań, okno próby 02–28.11):
+
+| miasto | kafle przed ADR-0008 | kafle z `v_hNN` | uwaga |
+|---|---|---|---|
+| Poznań | 1,50 MB | 2,27 MB (+51%) | 345 kafli z15, czysty pomiar |
+| Łódź | 1,92 MB | 15,2 MB | **zafałszowane błędem geometrii, patrz niżej**; 9 773 kafli z15 zamiast ok. 400 |
+
+Przeniesienie wzrostu Poznania na 16 miast daje ok. 55 MB kafli (z 36 MB). To **szacunek**, nie pomiar: po poprawce trzeba zmierzyć kafle Łodzi na następnym przebiegu Actions. Budżet strony (700 MB, z podkładem ok. 200 MB) mieści się z dużym zapasem, więc osobne kafle godzinowe (drugi plik, ładowany przy starcie animacji) nie są potrzebne. Wracamy do tego, jeśli pomiar po poprawce wyjdzie kilka razy większy niż +51%.
+
+**Błąd znaleziony przy pomiarze:** w Łodzi pięć odcinków (`3167>3876`, `2859>3877`, `3876>2854`, `3876>3075`, `145>3876`) dostało geometrię `straight` o długości ok. 6 000 km (cięciwa 13 000 razy dłuższa niż `length_m`): przystanek 3876 ma w którejś ze statyk błędne współrzędne. Kontrola `length_ratio_bounds` dotyczyła tylko cięć z kształtu, nie `straight`, więc linie przecinały 9 773 kafle z15. Poprawka: `straight_max_length_ratio: 3,0` w `config/geometry.yaml`; odcinek z cięciwą dłuższą niż 3 × `length_m` jest pomijany i liczony w raporcie (`straight_dropped_implausible`, przykłady w `straight_dropped_examples`), poza kryterium „odcinek ≥ 200 m nie znika”. W starym GeoJSON pilotażu (wrzesień) ta kontrola też by coś wycięła (m.in. `812>807`: cięciwa 457 m dla `length_m` 1,4 m). Przyczyna błędnych współrzędnych przystanku 3876 w statyce (miesięczne release'y Łodzi) nie jest zbadana.

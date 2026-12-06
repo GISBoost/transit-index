@@ -255,3 +255,13 @@ def test_l1_has_hourly_cells():
 
     s = A.build_segment_stats(_l0(n_days=3))
     assert {f"h{h:02d}" for h in range(6, 22)} <= set(s.band) and set(s.q.dropna()) <= {"ok", "thin", "none"}
+
+
+def test_straight_chord_far_longer_than_segment_is_dropped_and_counted(geom_store):
+    stats, dim = _l1()
+    good = np.array([[20.0, 52.0], [20.0, 52.01]])             # ~1112 m
+    wrong_stop = np.array([[20.0, 52.01], [0.0, 0.0]])         # a stop with 0,0 coordinates: ~6000 km chord
+    feats, cnt = T.build_features(stats, dim, {"A>B": ("shape", good), "B>C": ("straight", wrong_stop)}, {})
+    assert [f["properties"]["seg_id"] for f in feats] == ["A>B"]
+    assert cnt["straight_dropped_implausible"] == 1 and cnt["straight_dropped_examples"] == ["B>C"]
+    assert cnt["segments_no_geometry"] == 1 and cnt["no_geometry_long"] == 0  # reported apart, does not fail the >= 200 m acceptance

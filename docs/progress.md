@@ -2,6 +2,13 @@
 
 Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na końcu kamienia i jest uzupełniany o werdykt `milestone-reviewer`. Decyzje techniczne: `docs/adr/`, pytania do autora: `docs/decisions-needed.md`.
 
+## M4: domknięcie po ADR-0008 (2026-12-06, podgląd testowy; `milestone-reviewer` uruchamia autor)
+
+- **Pola godzinowe `v_h06…v_h21`** w kaflach (`7939485`) zostają w tym samym pliku: Poznań 1,50 → 2,27 MB (+51%), szacunek 16 miast ok. 55 MB (z 36). Szczegóły i warunek powrotu do osobnych kafli: ADR-0007, uzupełnienie.
+- **Błąd znaleziony przy pomiarze (Actions, run 47517518033):** 5 odcinków Łodzi z geometrią `straight` ok. 6 000 km (przystanek 3876 ze współrzędnymi spoza miasta), kafle Łodzi 15,2 MB zamiast ok. 2. Poprawka: `straight_max_length_ratio` (config), odcinek pomijany i liczony w raporcie, test. **Nie zmierzone po poprawce**: wymaga kolejnego przebiegu Actions (nie uruchamiałem; potrzebna zgoda). Przyczyna złych współrzędnych w statyce nieznana.
+- **Do ręcznego sprawdzenia:** `docs/checklist-przegladarki.md` (Firefox, Safari).
+- Testy: 89 przechodzi, 2 pominięte.
+
 ## M3b: implementacja ADR-0008 (2026-12-05, w toku)
 
 Commity lokalne (niewypchnięte): `6b7dbda`, `8be767a`, `7939485`, `b1a36d4`, `ca51c08`, `d5df3d9` i commit decyzji z 2026-12-05; zakres w ADR-0008 („Implementacja (M3b)”).
