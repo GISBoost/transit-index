@@ -60,6 +60,7 @@ for (const [w, h] of cfg.mobile_profiles) {
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
           if (!n.textContent.trim()) continue;
           const el = n.parentElement; if (!el || el.closest('script, style, svg, .maplibregl-canvas, [aria-label*="GISBoost"]')) continue; // the design Logo credit is 10 px by design (reported in progress.md)
+          if (!el.getClientRects().length) continue; // not rendered (display: none)
           const fs_ = parseFloat(getComputedStyle(el).fontSize);
           if (fs_ < floor) o.text.push(`${fs_}px "${n.textContent.trim().slice(0, 30)}"`);
           else if (fs_ < soft) o.soft++;

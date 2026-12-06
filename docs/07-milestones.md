@@ -143,6 +143,8 @@ Jesteś agentem M6. Przeczytaj CLAUDE.md i docs/06 (sekcje 2, 6 i 8). Zaimplemen
 
 ## M7 · Edycja pilotażowa i przygotowanie publikacji
 
+**Stan (2026-12-06):** tylko podgląd testowy (ranking na danych zastępczych, szkic pakietu: `docs/operator-review-package.md`); pełny przebieg po 18.12 i zamrożeniu `ti-1.0` czeka.
+
 **Cel:** pełny przebieg `2026-pilot` i lista kontrolna z `docs/05` §8.
 **Wyjście:** edycja w statusie `operator_review`; pakiet dla operatorów; strona metodyki z testem czułości; Zenodo; raport ryzyk.
 **Kryteria akceptacji:** wszystkie punkty listy kontrolnej z `docs/05` §8 spełnione albo jawnie odroczone przez Michała.

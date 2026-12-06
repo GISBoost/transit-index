@@ -68,3 +68,8 @@ test('every Polish page has an English twin with hreflang and a language switch 
     assert.ok(!/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1}[a-ząćęłńóśźż]+ (jest|nie|dla|oraz|miasta)/.test(html.replace(/<(script|style)[\s\S]*?<\/>/g, '').replace(/>[^<]*(Łódź|Kraków|Gdańsk|Poznań|Wilno|Bukareszt|Lublana|Zagrzeb|Nikozja|Praga|Rzym|Lizbona|Turyn|Warszawa|Sofia|Szczecin)[^<]*</g, '><')), `Polish connective words left in ${rel}`);
   }
 });
+
+test('a ranking on the site exists only in a labelled placeholder preview (no operator review yet, docs/05 section 8)', () => {
+  const n = (site.rankings ?? []).length;
+  if (n) assert.ok(site.placeholder_data, 'rankings present without --allow-placeholder: would publish an unreviewed ranking');
+});

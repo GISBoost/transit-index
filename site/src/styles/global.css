@@ -77,3 +77,6 @@ table.data td.num, table.data th.num { text-align: right; }
 
 .hdr-in > button, .hdr-in > .chip { flex-shrink: 0; }
 .hdr-in button, .hdr-in .chip { flex-shrink: 0; min-width: 44px; }
+
+/* ranking rows (design RankingBar): its flag chip is 11 px (below the 12 px floor, config/site.yaml) and takes the city name's width on phones; the hatched bar and the section text mark "limited" */
+.rank-list [title] { display: none !important; } /* inline style of the component wins otherwise */

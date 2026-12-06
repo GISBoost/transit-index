@@ -45,3 +45,9 @@ def test_placeholder_true_blocks_the_build_unless_local_preview_flag(tmp_path, c
     assert _run(src, tmp_path) == 1 and "placeholder" in capsys.readouterr().err
     assert _run(src, tmp_path, "--allow-placeholder") == 0
     assert json.loads((tmp_path / "gen" / "site.json").read_text(encoding="utf-8"))["placeholder_data"] is True
+
+
+def test_ranking_file_needs_allow_placeholder(tmp_path):
+    import subprocess, sys
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "site_prepare.py"), "--src", str(tmp_path), "--ranking-file", str(tmp_path / "x.json")], capture_output=True, text=True)
+    assert r.returncode == 1 and "--allow-placeholder" in r.stderr

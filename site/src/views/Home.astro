@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import { Stat } from '@design/components/data/Stat.jsx';
+import { RankingBar } from '@design/components/data/RankingBar.jsx';
 import { LineBullet } from '@design/components/transit/LineBullet.jsx';
 import { site, mk, dateRange, type Lang } from '../lib/site';
 
@@ -9,6 +10,15 @@ const { L, href, status, reason, nf } = mk(lang);
 const nRanked = site.cities.filter((c) => c.status === 'ranked').length;
 const nLimited = site.cities.filter((c) => c.status === 'limited').length;
 const need = site.gate.limited.min_valid_days;
+const rankings = (site as any).rankings ?? [];
+const DIM = {
+  speed: [L('Prędkość', 'Speed'), L('wyżej = szybciej', 'higher = faster')],
+  peak_penalty: [L('Obciążenie szczytu', 'Peak-hour load'), L('niżej = mniejsze spowolnienie w szczycie popołudniowym', 'lower = smaller slowdown in the evening peak')],
+  predictability: [L('Przewidywalność', 'Predictability'), L('niżej = mniejszy rozrzut czasu przejazdu (P85/P50)', 'lower = smaller travel-time spread (P85/P50)')],
+  regularity: [L('Regularność', 'Regularity'), L('niżej = krótszy nadmiar czasu oczekiwania (EWT)', 'lower = shorter excess waiting time (EWT)')],
+  punctuality: [L('Punktualność', 'Punctuality'), L('wyżej = więcej przyjazdów o czasie', 'higher = more arrivals on time')],
+  service: [L('Oferta', 'Service'), L('wyżej = więcej mieszkańców blisko częstego transportu (tylko Polska)', 'higher = more residents near frequent service (Poland only)')],
+} as Record<string, any[]>;
 const dims = [
   [L('Prędkość', 'Speed'), L('Jak szybko jedzie pojazd na odcinku między przystankami (km/h), łącznie z postojami.', 'How fast a vehicle moves on a stretch between stops (km/h), including dwell times.')],
   [L('Obciążenie szczytu', 'Peak-hour load'), L('O ile wolniej jedzie w godzinach szczytu niż poza nim.', 'How much slower vehicles run in the peak hours than outside them.')],
@@ -63,6 +73,31 @@ const dims = [
       ))}
     </div>
   </div></section>
+
+  {rankings.length > 0 && (
+    <section id="ranking" class="sec"><div class="col">
+      <div class="kicker"><LineBullet label="R" line="vermilion" size="sm" /><span>{L('Podgląd rankingu', 'Ranking preview')}</span></div>
+      <h2 class="h2">{L('Ranking testowy: nie jest wynikiem', 'Test ranking: not a result')}</h2>
+      <p class="small">{L('Zrelaksowana bramka na danych testowych, bez przeglądu operatorów i bez zamrożonej metody. Miasta ułożone osobno w każdym wymiarze; paski mają skalę od zera, nie od minimum. Wszystkie wpisy mają status „ograniczony”.', 'Relaxed gate on test data, without operator review or a frozen method. Cities are ordered separately in each dimension; bars start at zero, not at the minimum. All entries are “limited”.')}</p>
+      <nav aria-label={L('Wymiary rankingu', 'Ranking dimensions')} style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0">
+        {rankings.map((r: any) => <a class="chip" href={`#rank-${r.dimension}`}>{DIM[r.dimension][0]}</a>)}
+      </nav>
+      {rankings.map((r: any) => {
+        const max = Math.max(...r.entries.map((e: any) => e.value)) * 1.1;
+        return (
+          <div id={`rank-${r.dimension}`} style="margin-top:28px">
+            <h3 class="h3">{DIM[r.dimension][0]} <span class="muted small">· {DIM[r.dimension][1]}</span></h3>
+            <p class="small muted">{L('Ulice (autobusy i tramwaje razem)', 'Street (buses and trams together)')} · {r.unit} · {r.entries.length} {L('miast', 'cities')}</p>
+            <div role="list" class="rank-list">
+              {r.entries.map((e: any) => (
+                <div role="listitem"><RankingBar rank={e.rank} label={e.display_name} value={e.value} max={max} unit={r.unit} decimals={r.unit === 'ratio' ? 2 : r.unit === 'min' ? 2 : 1} locale={lang} flag="thin" flagLabel={L(`ograniczony: ${e.n_days} dni`, `limited: ${e.n_days} days`)} /></div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div></section>
+  )}
 
   <section id="ograniczenia" class="sec"><div class="col">
     <div class="kicker" data-station="" data-lane="L"><LineBullet label="4" line="blue" size="sm" /><span>{L('Uczciwie', 'Honestly')}</span></div>

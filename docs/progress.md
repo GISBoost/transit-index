@@ -2,6 +2,14 @@
 
 Jeden wpis na kamień milowy (M0–M7), najnowszy na górze. Wpis powstaje na końcu kamienia i jest uzupełniany o werdykt `milestone-reviewer`. Decyzje techniczne: `docs/adr/`, pytania do autora: `docs/decisions-needed.md`.
 
+## M7: podgląd rankingu i pakiet dla operatorów (2026-12-06, tylko podgląd testowy; kamień NIE wykonany)
+
+Pełny przebieg `2026-pilot` (po 18.12 i zamrożeniu `ti-1.0`) jest poza tym podglądem, więc kryteria M7 nie są spełnione. Niczego nie wysłano ani nie opublikowano.
+- **Podgląd rankingu:** `scripts/preview_ranking.py` buduje z `summary.json` ranking per wymiar (ulice; zrelaksowana bramka, wpisy `limited`, plik `placeholder: true`, walidacja schematem). `site_prepare.py --ranking-file … --allow-placeholder` wstawia go na stronę główną (sekcja „Ranking testowy: nie jest wynikiem”, paski `RankingBar` z designu, nawigacja po wymiarach bez JS). Bez flagi budowa zawodzi; test kontraktu pilnuje, że ranking jest tylko w oznaczonym podglądzie. W próbie: 2 miasta (Łódź, Poznań); W10 brak, W12 tylko PL.
+- **Pakiet dla operatorów:** `docs/operator-review-package.md` (szkic wiadomości PL, zawartość paczki, lista z `docs/05` §8: 1 punkt spełniony, reszta nie lub częściowo).
+- **Odstępstwo od designu:** chip „ograniczony” w `RankingBar` jest 11 px (poniżej progu 12 px) i zjadał nazwę miasta na telefonie, więc w liście rankingu jest ukryty CSS-em; ograniczoną próbę znaczy kreskowany pasek i tekst sekcji. Do decyzji z designem.
+- Testy: pytest + `npm test` 18/18.
+
 ## M6: EN, OG, animacja, audyt (2026-12-06, podgląd testowy; `milestone-reviewer` uruchamia autor)
 
 Lokalnie, **niczego nie wdrożono**; dane testowe jak w M5. Raport: `docs/audit-m6.md`.

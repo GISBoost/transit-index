@@ -53,8 +53,12 @@ def main() -> int:
     ap.add_argument("--tiles-dir", type=Path, default=None, help="directory with <city>.pmtiles (default <src>/tiles)")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--generated", type=Path, default=ROOT / "site" / "src" / "generated", help="where site.json goes")
+    ap.add_argument("--ranking-file", type=Path, default=None, help="LOCAL PREVIEW ONLY (needs --allow-placeholder): use this ranking.json instead of the edition one (scripts/preview_ranking.py)")
     ap.add_argument("--allow-placeholder", action="store_true", help="LOCAL PREVIEW ONLY: let placeholder data through (the deploy workflow never passes this)")
     a = ap.parse_args()
+    if a.ranking_file and not a.allow_placeholder:
+        print("FAIL: --ranking-file needs --allow-placeholder (preview only)", file=sys.stderr)
+        return 1
     out = a.out or ROOT / "site" / "public" / "data" / a.edition
     tiles_dir = a.tiles_dir or a.src / "tiles"
     if out.exists():
@@ -65,7 +69,7 @@ def main() -> int:
         if has_placeholder(data) and not a.allow_placeholder:
             print(f"FAIL: {name} carries placeholder: true (docs/06 §8)", file=sys.stderr)
             return 1
-        shutil.copy(a.src / name, out / name)
+        shutil.copy(a.ranking_file if name == "ranking.json" and a.ranking_file else a.src / name, out / name)
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     quality = {c["city"]: c for c in json.loads((out / "quality.json").read_text(encoding="utf-8"))["cities"]}
     meta, att = cities(), attributions()
@@ -109,6 +113,7 @@ def main() -> int:
         "method": {k: mc[k] for k in ("punctuality", "punctuality_scope", "regularity", "service_coverage", "predictability", "segment_min", "peak_penalty", "stop_spacing_classes_m", "week_grid", "band_min_recorded_share") if k in mc},
         "population_attribution": att.get("population"), "osm_attribution": att.get("osm_attribution"),
         "site_cfg": yaml.safe_load((ROOT / "config" / "site.yaml").read_text(encoding="utf-8")),
+        "rankings": json.loads((out / "ranking.json").read_text(encoding="utf-8"))["rankings"],
         "cities": entries, "total_data_mb": round(total, 1),
     }
     (gen / "site.json").write_text(json.dumps(site, ensure_ascii=False, indent=1), encoding="utf-8")
